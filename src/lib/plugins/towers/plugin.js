@@ -1,9 +1,11 @@
 /** @import { Plugin } from "vite" */
 /** @import { TowerMeta } from "./parse.js" */
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { parseTowerMeta } from "./parse.js";
 import { hashFactoryText } from "./hash.js";
 
-const TOWERS_DIR = `${process.cwd()}/src/lib/towerComponents/towers`;
+const TOWERS_DIR = join(process.cwd(), "src/lib/towerComponents/towers");
 const VIRTUAL_ID = "virtual:towers";
 const RESOLVED_ID = `\0${VIRTUAL_ID}`;
 
@@ -13,7 +15,7 @@ const RESOLVED_ID = `\0${VIRTUAL_ID}`;
  */
 async function readTowerEntry(file) {
 	const name = file.slice(0, -5);
-	const content = await Bun.file(`${TOWERS_DIR}/${file}`).text();
+	const content = await readFile(join(TOWERS_DIR, file), "utf8");
 	return {
 		name,
 		meta: parseTowerMeta(content),
@@ -25,8 +27,7 @@ async function readTowerEntry(file) {
  * @returns {Promise<{ towerNames: string[], metaEntries: [string, TowerMeta][], towerHashes: Record<string, string> }>}
  */
 async function scanTowers() {
-	const glob = new Bun.Glob("*.wiki");
-	const wikiFiles = Array.from(glob.scanSync({ cwd: TOWERS_DIR }));
+	const wikiFiles = (await readdir(TOWERS_DIR)).filter((file) => file.endsWith(".wiki"));
 
 	const scanned = await Promise.all(wikiFiles.map(readTowerEntry));
 
