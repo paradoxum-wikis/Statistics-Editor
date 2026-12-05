@@ -3,7 +3,6 @@ $RDPS$ = Health / Spawnrate
 $BDPS$ = Bullet Damage / Bullet Firerate
 $MDPS$ = (Missile Damage * Missile Count) / (Missile Cooldown + Missile Count-- * Missile Burst Cooldown)
 $CDPS$ = $BDPS$ + $MDPS$
-$NDPS$ = Ram DPS + Gunner DPS
 $TDPS$ = DPS + Ram DPS
 $BOFG$ = Gatling Damage / Gatling Firerate * Gatling Guns
 $BOFM$ = (Missile Damage * Missile Count) / Missile Cooldown
@@ -75,7 +74,7 @@ $LREF2$ = <ref name="lead2">Collision and [[Splash Damage]] only.</ref>
 |-
 | 5 || $R$ || $R$ || [[Assault Mark III]] || 2,000 || 4 || 0.5 || $TSPD$ || 2 || 15 || 0.12 || 50 || 2 || 3 || 0.5 || 2 || 30 || 40 || Lead$LREF2$ || $CDPS$<ref>$BDPS$ Bullet DPS + $MDPS$ Missile DPS</ref> || $RDPS$ || $TDPS$ || {{Money|$CE$}}
 |-
-| 6 || $R$ || $R$ || [[Iron Storm Mark IV]] || 6,000 || 3 || 0.6 || $TSPD$ || 2 || 45 || 0.1 || 50 || 4 || 3 || 0.5 || 2 || 30 || 50 || Lead$LREF2$ || $CDPS$<ref>$BDPS$ Bullet DPS + $MDPS$ Missile DPS</ref> || $RDPS$ || $TDPS$ || {{Money|$CE$}}
+| 6 || $R$ || $R$ || [[Iron Storm Mark IV]] || 6,000 || 3 || 0.6 || $TSPD$ || 2 || 45 || 0.1 || 50 || 4 || 3 || 0.5 || 2 || 30 || 50 || Hidden, Lead$LREF2$ || $CDPS$<ref>$BDPS$ Bullet DPS + $MDPS$ Missile DPS</ref> || $RDPS$ || $TDPS$ || {{Money|$CE$}}
 |-
 | 6 || $R$ || $R$ || [[Dawnmaker Mark III]] || 2,500 || 3 || 0.55 || $TSPD$ || 2 || 15 || 0.15 || 160 || 4 || 2 || 0.2 || 2 || 35 || 40 || Lead$LREF2$ || $CDPS$<ref>$BDPS$ Bullet DPS + $MDPS$ Missile DPS</ref> || $RDPS$ || $TDPS$ || {{Money|$CE$}}
 |}

@@ -35,9 +35,9 @@ $R$ = $FNC-RECURSION$
 |}
 
 {| class="wikitable stats-table"
-! colspan="7" |[[Railgun Tank]] Stats
+! colspan="8" |[[Railgun Tank]] Stats
 |-
-! Health !! Gunner Damage !! Cannon Splash Damage$SREF$ !! Cannon Firerate !! Firerate !! Range !! DPS
+! Health !! Gunner Damage !! Cannon Splash Damage$SREF$ !! Cannon Firerate !! Firerate !! Range !! Speed !! DPS
 |-
-| 1,600 || 22 || 75 || 2 || 0.175 || 30 || $RTDPS$<ref>$RDPS$ Normal DPS + $RCDPS$ Missile DPS</ref>
+| 3,250 || 25 || 450 || 4 || 0.15 || 35 || 3 || $RTDPS$<ref>$RDPS$ Normal DPS + $RCDPS$ Missile DPS</ref>
 |}

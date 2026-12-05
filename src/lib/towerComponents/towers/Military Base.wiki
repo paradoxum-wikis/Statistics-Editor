@@ -6,6 +6,8 @@ $TDPS$ = Ram DPS + Gunner DPS + Cannon DPS
 $NDPS$ = Ram DPS + Gunner DPS
 $CE$ = Total Cost / Total DPS
 $TP$ = $FNC-TOTAL-COST$
+$TE$ = $FNC-TOTAL-EXP$
+$EXP$ = {{#expr:floor(50 * 1.09^(Level - 1) * (Level > 0))}}
 $COST$ = 1400; 750; 1100; 3500; 15000; 37500
 $PVP-COST$ = 400; 200; 400; 1750; 7500; 25000
 $FSE-DETECTION$ = 3; 0;
@@ -49,4 +51,55 @@ $R$ = $FNC-RECURSION$
 |-
 | 5 || $R$ || $R$ || 1,600 || 22 || 75 || 2 || 125x6 || 25 || 0.175 || 30 || $RDPS$ || $GDPS$ || $CDPS$ || $TDPS$ || {{Money|$CE$}}
 |}
+<!-- @se-ignore -->
+|-|Levels =
+{| class="wikitable stats-table"
+! colspan="12" |Levels
+|-
+! Level !! Exp !! Total Exp
+|-
+| 0 || {{Exp|0}} || {{Exp|$TE$}}$R$
+|-
+| 1 || {{Exp|$EXP$}}$R$ || $R$
+|-
+| 2 || $R$ || $R$
+|-
+| 3 || $R$ || $R$
+|-
+| 4 || $R$ || $R$
+|-
+| 5 || $R$ || $R$
+|-
+| 6 || $R$ || $R$
+|-
+| 7 || $R$ || $R$
+|-
+| 8 || $R$ || $R$
+|-
+| 9 || $R$ || $R$
+|-
+| 10 || $R$ || $R$
+|-
+| 11 || $R$ || $R$
+|-
+| 12 || $R$ || $R$
+|-
+| 13 || $R$ || $R$
+|-
+| 14 || $R$ || $R$
+|-
+| 15 || $R$ || $R$
+|-
+| 16 || $R$ || $R$
+|-
+| 17 || $R$ || $R$
+|-
+| 18 || $R$ || $R$
+|-
+| 19 || $R$ || $R$
+|-
+| 20 || $R$ || $R$
+|}
+<!-- @/se-ignore -->
+</tabber>
 </tabber>

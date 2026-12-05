@@ -1,8 +1,11 @@
 <var>
 $DPS$ = Damage / Firerate
+$FDMG$ = {{#expr:ceil(Damage * Flying Multiplier)}}
+$FDPS$ = Flying Damage / Firerate
 $CE$ = Total Cost / DPS
+$FCE$ = Total Cost / Flying DPS
 $TP$ = $FNC-TOTAL-COST$
-$COST$ = 1625; 725; 2850; 9400; 20000
+$COST$ = 2000; 700; 2850; 9400; 17500
 $PVP-COST$ = 1600; 750; 1800; 6250; 12000
 $FSE-DETECTION$ = 3; ; 0
 $FSE-UPGRADE$ = Quickscope; Survivalist's Kit; Sharp Shooter; Hunter In The Night
@@ -14,30 +17,30 @@ $R$ = $FNC-RECURSION$
 <tabber>
 |-|Regular =
 {| class="wikitable stats-table"
-! Level !! Cost !! Total Cost !! Damage !! Firerate !! Range !! DPS !! Cost Efficiency
+! Level !! Cost !! Total Cost !! Damage !! Flying Multiplier !! Flying Damage !! Firerate !! Range !! DPS !! Flying DPS !! Cost Efficiency !! Flying Cost Efficiency
 |-
-| 0 || {{Money|$COST$}}$R$ || {{Money|$TP$}}$R$ || 45 || 3.45 || 22 || $DPS$ || {{Money|$CE$}}
+| 0 || {{Money|$COST$}}$R$ || {{Money|$TP$}}$R$ || 55 || 1 || $FDMG$ || 3.6 || 22 || $DPS$ || $FDPS$ || {{Money|$CE$}} || {{Money|$FCE$}}
 |-
-| 1 || $R$ || $R$ || 45 || 2.45 || 22 || $DPS$ || {{Money|$CE$}}
+| 1 || $R$ || $R$ || 55 || 1 || $FDMG$ || 2.75 || 22 || $DPS$ || $FDPS$ || {{Money|$CE$}} || {{Money|$FCE$}}
 |-
-| 2 || $R$ || $R$ || 96 || 2.45 || 24 || $DPS$ || {{Money|$CE$}}
+| 2 || $R$ || $R$ || 110 || 1.25 || $FDMG$ || 2.75 || 25 || $DPS$ || $FDPS$ || {{Money|$CE$}} || {{Money|$FCE$}}
 |-
-| 3 || $R$ || $R$ || 156 || 2.1 || 26 || $DPS$ || {{Money|$CE$}}
+| 3 || $R$ || $R$ || 200 || 1.35 || $FDMG$ || 2.25 || 25 || $DPS$ || $FDPS$ || {{Money|$CE$}} || {{Money|$FCE$}}
 |-
-| 4 || $R$ || $R$ || 225 || 1.8 || 27.5 || $DPS$ || {{Money|$CE$}}
+| 4 || $R$ || $R$ || 270 || 1.5 || $FDMG$ || 2 || 30 || $DPS$ || $FDPS$ || {{Money|$CE$}} || {{Money|$FCE$}}
 |}
 |-|PVP =
 {| class="wikitable stats-table"
-! Level !! Cost !! Total Cost !! Damage !! Firerate !! Range !! DPS !! Cost Efficiency
+! Level !! Cost !! Total Cost !! Damage !! Flying Multiplier !! Flying Damage !! Firerate !! Range !! DPS !! Flying DPS !! Cost Efficiency !! Flying Cost Efficiency
 |-
-| 0 || {{Money|$PVP-COST$}}$R$ || {{Money|$TP$}}$R$ || 20 || 1.7 || 18 || $DPS$ || {{Money|$CE$}}
+| 0 || {{Money|$PVP-COST$}}$R$ || {{Money|$TP$}}$R$ || 20 || 1 || $FDMG$ || 1.7 || 18 || $DPS$ || $FDPS$ || {{Money|$CE$}} || {{Money|$FCE$}}
 |-
-| 1 || $R$ || $R$ || 20 || 1.2 || 21 || $DPS$ || {{Money|$CE$}}
+| 1 || $R$ || $R$ || 20 || 1 || $FDMG$ || 1.2 || 21 || $DPS$ || $FDPS$ || {{Money|$CE$}} || {{Money|$FCE$}}
 |-
-| 2 || $R$ || $R$ || 34 || 1.2 || 21 || $DPS$ || {{Money|$CE$}}
+| 2 || $R$ || $R$ || 34 || 1.5 || $FDMG$ || 1.2 || 21 || $DPS$ || $FDPS$ || {{Money|$CE$}} || {{Money|$FCE$}}
 |-
-| 3 || $R$ || $R$ || 83 || 1.2 || 21 || $DPS$ || {{Money|$CE$}}
+| 3 || $R$ || $R$ || 83 || 1.5 || $FDMG$ || 1.2 || 21 || $DPS$ || $FDPS$ || {{Money|$CE$}} || {{Money|$FCE$}}
 |-
-| 4 || $R$ || $R$ || 162 || 1.2 || 24 || $DPS$ || {{Money|$CE$}}
+| 4 || $R$ || $R$ || 162 || 1.5 || $FDMG$ || 1.2 || 24 || $DPS$ || $FDPS$ || {{Money|$CE$}} || {{Money|$FCE$}}
 |}
 </tabber>
