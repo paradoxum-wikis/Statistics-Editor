@@ -4,10 +4,10 @@ $MDPS$ = DPS * Max Hits
 $CE$ = Total Cost / DPS
 $MCE$ = Total Cost / Max DPS
 $TP$ = $FNC-TOTAL-COST$
-$COST$ = 650; 275; 950; 2400; 4000; 10000
+$COST$ = 650; 225; 900; 2400; 4000; 10000
 $FSE-DETECTION$ = 2; 0;
 $FSE-UPGRADE$ = Higher Voltage; Improved Handling; Faraday's Vest; Shock Force; Zeus Cannon
-$FSE-UPGRADEICON$ = 3280081327; 4675534331; 4675521746; 4675504505; 4675504640
+$FSE-UPGRADEICON$ = 71853920775735; 80041504092246; 118029948870372; 133244521493426; 125695760252107
 $FSE-META$ = Intermediate; File:DefaultElectroshocker0.png
 $DREF$ = <ref>Assumes that only one enemy is hit per shock.</ref>
 $MREF$ = <ref>Calculated as DPS × Max Hits.</ref>
@@ -16,7 +16,7 @@ $R$ = $FNC-RECURSION$
 {| class="wikitable stats-table"
 ! Level !! Cost !! Total Cost !! Damage !! Firerate !! Range !! Chain Range !! Max Hits !! Shock Time !! Defense Melt !! DPS$DREF$ !! Max DPS$MREF$ !! Cost Efficiency !! Max Cost Efficiency
 |-
-| 0 || {{Money|$COST$}}$R$ || {{Money|$TP$}}$R$ || 5 || 1.35 || 10 || 10 || 2 || 0.1 || 0% || $DPS$ || $MDPS$ || {{Money|$CE$}} || {{Money|$MCE$}}
+| 0 || {{Money|$COST$}}$R$ || {{Money|$TP$}}$R$ || 5 || 1.25 || 10 || 10 || 2 || 0.1 || 0% || $DPS$ || $MDPS$ || {{Money|$CE$}} || {{Money|$MCE$}}
 |-
 | 1 || $R$ || $R$ || 6 || 1.15 || 12 || 10 || 2 || 0.1 || 0% || $DPS$ || $MDPS$ || {{Money|$CE$}} || {{Money|$MCE$}}
 |-
