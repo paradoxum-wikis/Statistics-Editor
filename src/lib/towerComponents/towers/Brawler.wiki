@@ -3,7 +3,7 @@ $DPS$ = Damage / Swingrate
 $DPS2$ = ((Damage * 2) + Final Hit Damage) / (Cooldown + (Swingrate * (Hit Count - 1)))
 $CE$ = $TP$ / DPS
 $TP$ = $FNC-TOTAL-COST$
-$COST$ = 300; 200; 1200; 2500; 3500; 7777;
+$COST$ = 300; 150; 950; 2250; 3500; 7777;
 $PVP-COST$ = 600; 300; 950; 2250; 5200; 12000;
 $FSE-DETECTION$ = 4; 0; ;
 $FSE-PVP-DETECTION$ = 3; 0; ;
@@ -21,17 +21,17 @@ $R$ = $FNC-RECURSION$
 {| class="wikitable stats-table"
 ! Level !! Cost !! Total Cost !! Damage !! Final Hit Damage !! Reposition Damage !! Hit Count !! Swingrate$SREF$ !! Cooldown !! Knockback Force !! Range !! DPS$DREF$ !! Cost Efficiency
 |-
-| 0 || {{Money|$COST$}}$R$ || {{Money|$TP$}}$R$ || 5 || N/A || N/A || N/A || 1 || N/A || N/A || 6 || $DPS$ || {{Money|$CE$}}
+| 0 || {{Money|$COST$}}$R$ || {{Money|$TP$}}$R$ || 5 || N/A || N/A || N/A || 0.9 || N/A || N/A || 6.5 || $DPS$ || {{Money|$CE$}}
 |-
-| 1 || $R$ || $R$ || 5 || N/A || N/A || N/A || 0.6 || N/A || N/A || 6.5 || $DPS$ || {{Money|$CE$}}
+| 1 || $R$ || $R$ || 5 || N/A || N/A || N/A || 0.6 || N/A || N/A || 7 || $DPS$ || {{Money|$CE$}}
 |-
-| 2 || $R$ || $R$ || 14 || 21 || N/A || 3 || 0.6 || 0.6 || 17.5 || 6.5 || $DPS2$ || {{Money|$CE$}}
+| 2 || $R$ || $R$ || 12 || 18 || N/A || 3 || 0.6 || 0.6 || 20 || 7 || $DPS2$ || {{Money|$CE$}}
 |-
-| 3 || $R$ || $R$ || 24 || 48 || N/A || 3 || 0.5 || 0.5 || 24 || 6.5 || $DPS2$ || {{Money|$CE$}}
+| 3 || $R$ || $R$ || 22 || 44 || N/A || 3 || 0.5 || 0.5 || 25 || 7 || $DPS2$ || {{Money|$CE$}}
 |-
-| 4 || $R$ || $R$ || 35 || 70 || 50 || 3 || 0.5 || 0.5 || 28 || 7 || $DPS2$ || {{Money|$CE$}}
+| 4 || $R$ || $R$ || 35 || 70 || 75 || 3 || 0.5 || 0.5 || 30 || 7 || $DPS2$ || {{Money|$CE$}}
 |-
-| 5 || $R$ || $R$ || 50 || 100 || 100 || 3 || 0.4 || 0.4 || 32 || 8 || $DPS2$ || {{Money|$CE$}}
+| 5 || $R$ || $R$ || 50 || 100 || 150 || 3 || 0.4 || 0.4 || 35 || 8 || $DPS2$ || {{Money|$CE$}}
 |}
 |-|PVP =
 {| class="wikitable stats-table"
