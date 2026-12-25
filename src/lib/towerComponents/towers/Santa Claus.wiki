@@ -1,0 +1,28 @@
+<var>
+$DPS$ = (Damage * (Meter Amount / Meter per Tick)) / (Deploy Time + Firerate * (Meter Amount / Meter per Tick) + Sack Raise Time)
+$UDPS$ = Unit Health / (Deploy Time + Firerate * (Meter Amount / Meter per Tick) + Sack Raise Time)
+$TDPS$ = $DPS$ + $UDPS$
+$CE$ = Total Cost / DPS
+$TP$ = $FNC-TOTAL-COST$
+$COST$ = 300; 250; 750; 1225; 2225; 5225
+$FSE-DETECTION$ = 3; ;
+$FSE-UPGRADE$ = Christmas Spirit; Unregulated Toy Production; Bloxy Cola Sponsored; Naughty List Enforcement; Santa's War Crimes
+$FSE-UPGRADEICON$ = 80094946193456; 82342748322156; 140359062990728; 110814306709973; 127834151418126
+$FSE-META$ = Exclusive; File:DefaultSanta0.png
+$R$ = $FNC-RECURSION$
+</var>
+{| class="wikitable stats-table"
+! Level !! Cost !! Total Cost !! Damage !! Firerate !! Range !! Meter Amount !! Meter per Tick !! Sack Raise Time !! Deploy Time !! Toy Limit !! Present Open Time !! Unit Health !! Elf Damage Bonus !! DPS !! Cost Efficiency
+|-
+| 0 || {{Money|$COST$}}$R$ || {{Money|$TP$}}$R$ || 1 || 0.6 || 15 || 200 || 10 || 0.8 || 1 || 30 || 3 || 20 || 0% || $TDPS$<ref>$DPS$ Regular DPS + $UDPS$ Ram DPS</ref> || {{Money|$CE$}}
+|-
+| 1 || $R$ || $R$ || 2 || 0.6 || 15 || 200 || 10 || 0.8 || 1 || 30 || 3 || 25 || 0% || $TDPS$<ref>$DPS$ Regular DPS + $UDPS$ Ram DPS</ref> || {{Money|$CE$}}
+|-
+| 2 || $R$ || $R$ || 4 || 0.5 || 16.5 || 200 || 10 || 0.8 || 1 || 30 || 2 || 30 || 0% || $TDPS$<ref>$DPS$ Regular DPS + $UDPS$ Ram DPS</ref> || {{Money|$CE$}}
+|-
+| 3 || $R$ || $R$ || 5 || 0.5 || 16.5 || 200 || 20 || 0.8 || 1 || 30 || 2 || 60 || 25% || $TDPS$<ref>$DPS$ Regular DPS + $UDPS$ Ram DPS</ref> || {{Money|$CE$}}
+|-
+| 4 || $R$ || $R$ || 7 || 0.5 || 16.5 || 200 || 20 || 0.8 || 1 || 30 || 1.5 || 135 || 25% || $TDPS$<ref>$DPS$ Regular DPS + $UDPS$ Ram DPS</ref> || {{Money|$CE$}}
+|-
+| 5 || $R$ || $R$ || 7 || 0.35 || 18 || 200 || 25 || 0.8 || 1 || 30 || 1.5 || 225 || 35% || $TDPS$<ref>$DPS$ Regular DPS + $UDPS$ Ram DPS</ref> || {{Money|$CE$}}
+|}
