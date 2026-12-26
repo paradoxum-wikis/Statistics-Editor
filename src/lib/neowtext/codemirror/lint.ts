@@ -1,6 +1,9 @@
+import { stripDirectives } from "../directives";
+import { evaluate } from "../engine";
 import {
 	deprecatedFn,
 	isKnownFn,
+	isVarDeclaration,
 	scanDirectives,
 	scanDollarRefs,
 	scanUnclosedDollars,
@@ -24,8 +27,22 @@ function diag(
 	return { from, to, severity, source: "neowtext", message };
 }
 
+function lintFormulas(text: string): NeowtextDiagnostic[] {
+	const refs = scanDollarRefs(text);
+	return evaluate(stripDirectives(text)).warnings.map((warning) => {
+		const uses = refs.filter((ref) => ref.inner === warning.name);
+		// a name put together from other variables is nowhere in the source
+		const { from, to } = uses.find((ref) => isVarDeclaration(text, ref)) ??
+			uses[0] ?? { from: 0, to: 0 };
+		const message = warning.message.replace("'''Neowbunto''': ", "");
+		return warning.text
+			? diag(from, to, `Shown as text and not a formula. ${message}`, "info")
+			: diag(from, to, message, "warning");
+	});
+}
+
 export function lintNeowtext(text: string): NeowtextDiagnostic[] {
-	const diagnostics: NeowtextDiagnostic[] = [];
+	const diagnostics = lintFormulas(text);
 
 	for (const { from, to } of scanUnclosedDollars(text)) {
 		diagnostics.push(diag(from, to, "Unclosed $...$."));

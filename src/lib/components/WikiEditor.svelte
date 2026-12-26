@@ -17,7 +17,6 @@
 	import type { ConfigData } from "wikiparser-node";
 	import { neowtextSupport } from "#lib/neowtext/codemirror/index.js";
 	import { towerStore } from "#lib/stores/tower.svelte.js";
-	import { formulaErrors } from "#lib/towerTable.js";
 	import { profileStore } from "#lib/stores/profile.svelte.js";
 	import { settingsStore } from "#lib/stores/settings.svelte.js";
 	import { setWikiOverride } from "#lib/neowtext/wikiSource.js";
@@ -309,7 +308,6 @@
 	);
 
 	const sourceIssues = $derived(towerStore.selectedData?.sourceIssues ?? []);
-	const failed = $derived(formulaErrors(towerStore.effectiveWikitext));
 </script>
 
 {#if open}
@@ -437,31 +435,22 @@
 		</div>
 	{/if}
 
-	{#snippet issues(title: string, list: string[], hint?: string)}
-		<div
-			class="mb-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-600/90 dark:text-amber-400/90"
-		>
+	{#if sourceIssues.length}
+		<div class="rounded-md border border-amber-500/30 bg-amber-500/10 p-3">
 			<div class="text-sm font-medium text-amber-600 dark:text-amber-400">
-				{title}
+				Whoops! The visual editor cannot open this source...
 			</div>
-			<ul class="mt-1 list-disc pl-5">
-				{#each list as issue, i (i)}
+			<ul
+				class="mt-1 list-disc pl-5 text-xs text-amber-600/90 dark:text-amber-400/90"
+			>
+				{#each sourceIssues as issue, i (i)}
 					<li>{issue}</li>
 				{/each}
 			</ul>
-			{#if hint}<p class="mt-1">{hint}</p>{/if}
+			<p class="mt-1 text-xs text-amber-600/90 dark:text-amber-400/90">
+				Give each column a unique header, then save the override.
+			</p>
 		</div>
-	{/snippet}
-
-	{#if sourceIssues.length}
-		{@render issues(
-			"Whoops! The visual editor cannot open this source...",
-			sourceIssues,
-			"Give each column a unique header, then save the override.",
-		)}
-	{/if}
-	{#if failed.length}
-		{@render issues("These formulas failed so they show their name", failed)}
 	{/if}
 
 	<div class="space-y-2">

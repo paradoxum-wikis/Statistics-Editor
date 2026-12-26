@@ -106,12 +106,6 @@ export function shownPage(tower: Tower, edit?: EditCell): EnginePage {
 	return towerPage(tower, settingsStore.fullPrecision ? 10 : 2, edit);
 }
 
-export function formulaErrors(text: string): string[] {
-	return evaluate(stripDirectives(text)).warnings.map(({ message }) =>
-		message.replace("'''Neowbunto''': ", ""),
-	);
-}
-
 /** `edit` changes results only here so other formulas keep reading the plain ones */
 export function shownCells(
 	{ skin, table }: TableConfig,
