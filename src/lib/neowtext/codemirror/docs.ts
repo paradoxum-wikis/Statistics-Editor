@@ -24,6 +24,8 @@ const FNC: Record<string, string> = {
 Later declarations take priority.`,
 	SCHEMA:
 		"Overrides the default order of any functions that use a level schema, such as UPGRADE. Use N for the trunk.",
+	STRICT:
+		"Keeps the name of a variable that fails as a formula instead of showing its text. Applies to the whole page whatever its value is.",
 	TOTALPRICE:
 		"Sums $FNC-COST$ from level 0 up to the current level. Supports @N and @N@branch pins; trunk is assumed if no branch is given.",
 };

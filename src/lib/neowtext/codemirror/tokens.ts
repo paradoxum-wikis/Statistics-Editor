@@ -25,6 +25,7 @@ export const FNC_NAMES = new Set([
 	"ROFBUG-2020",
 	"ROFBUG-2022",
 	"SCHEMA",
+	"STRICT",
 	"TOTALPRICE",
 ]);
 
