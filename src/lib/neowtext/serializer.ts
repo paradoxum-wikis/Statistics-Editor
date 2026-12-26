@@ -109,40 +109,24 @@ export function serializeTable(data: SkinDataJSON): string {
 
 	lines.push(`! ${(RawHeaders?.length ? RawHeaders : Headers).join(" !! ")}`);
 
-	const paired = RawRows.map((row, i) => ({
-		row,
-		recursion: RecursionCells[i] ?? [],
-		recursionOnly: RecursionOnlyCells[i] ?? [],
-		tokens: RecursionTokens[i] ?? {},
-		wraps: WrapCells[i] ?? {},
-		wiki: WikiCells[i] ?? {},
-	}));
-	const sorted = rowsAreLevelSorted(RawRows)
-		? paired
-		: [...paired].sort(
-				(a, b) => Number(a.row["Level"]) - Number(b.row["Level"]),
-			);
-
-	for (const { row, recursion, recursionOnly, tokens, wraps, wiki } of sorted) {
+	RawRows.forEach((row, i) => {
 		lines.push("|-");
 		lines.push(
-			serializeRow(row, Headers, recursion, recursionOnly, tokens, wraps, wiki),
+			serializeRow(
+				row,
+				Headers,
+				RecursionCells[i] ?? [],
+				RecursionOnlyCells[i] ?? [],
+				RecursionTokens[i] ?? {},
+				WrapCells[i] ?? {},
+				WikiCells[i] ?? {},
+			),
 		);
-	}
+	});
 
 	lines.push("|}");
 
 	return lines.join("\n");
-}
-
-function rowsAreLevelSorted(rows: TableRow[]): boolean {
-	let previous = -Infinity;
-	for (const row of rows) {
-		const current = Number(row["Level"]);
-		if (!Number.isFinite(current) || current < previous) return false;
-		previous = current;
-	}
-	return true;
 }
 
 export function serializeVariables(variables: Record<string, string>): string {

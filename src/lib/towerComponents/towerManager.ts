@@ -10,6 +10,7 @@ import {
 	getSchemaIndex,
 	getSchemaParent,
 	parseDetectionArray,
+	rowLevel,
 } from "#lib/neowtext/functions/index.js";
 import {
 	buildNamedTableCache,
@@ -294,39 +295,7 @@ export default class TowerManager {
 				const defaults: any = {};
 				const upgrades: any[] = [];
 
-				const expandPrimaryRows = (
-					sourceRows: Record<string, string | number>[],
-				): Record<string, string | number>[] => {
-					const expanded: Record<string, string | number>[] = [];
-
-					for (const row of sourceRows) {
-						const levelRaw = String(row["Level"] ?? "").trim();
-						const range = levelRaw.match(/^(\d+)\s*-\s*(\d+)$/);
-						if (!range) {
-							expanded.push(row);
-							continue;
-						}
-
-						const start = Number(range[1]);
-						const end = Number(range[2]);
-						if (
-							!Number.isFinite(start) ||
-							!Number.isFinite(end) ||
-							end < start
-						) {
-							expanded.push(row);
-							continue;
-						}
-
-						for (let lvl = start; lvl <= end; lvl++) {
-							expanded.push({ ...row, Level: lvl });
-						}
-					}
-
-					return expanded;
-				};
-
-				const rows = expandPrimaryRows(tableData.rows);
+				const { rows } = tableData;
 
 				const formulaTokens = { ...parsed.variables };
 
@@ -411,7 +380,8 @@ export default class TowerManager {
 				const globalDetections = parseDetectionArray(
 					detects,
 					schema,
-					schema ? schema.length : rows.length,
+					schema?.length ??
+						1 + Math.max(...rows.map((row) => rowLevel(row) || 0)),
 				);
 
 				const cellFormulaTokens: Record<string, Record<string, string>> = {};
@@ -419,7 +389,7 @@ export default class TowerManager {
 
 				for (let rowIdx = 0; rowIdx < rows.length; rowIdx++) {
 					const row = rows[rowIdx];
-					const numericLevel = Number(row["Level"]);
+					const numericLevel = rowLevel(row);
 					const levelKey = String(rowIdx);
 					cellFormulaTokens[levelKey] ??= {};
 					const formulaEntries = (Object.entries(row) as [string, unknown][])
@@ -514,7 +484,7 @@ export default class TowerManager {
 						const upgrade: any = {
 							Cost: cost,
 							Stats: { ...row },
-							Level: numericLevel,
+							Level: Number.isFinite(numericLevel) ? row["Level"] : NaN,
 						};
 						if (Object.keys(detections).length)
 							upgrade.Stats.Detections = detections;

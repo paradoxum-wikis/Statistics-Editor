@@ -65,8 +65,7 @@
 		type: DetectionType,
 	): { value: string; label: string }[] {
 		const schema = skin.getSchema();
-		const slotCount = schema?.length ?? 1 + skin.upgrades.length;
-		const levels = levelsOnBranch(schema, branch, slotCount);
+		const levels = levelsOnBranch(schema, branch, skin.detectionFlags().length);
 
 		// none inherits base
 		let noneLabel = "∅";

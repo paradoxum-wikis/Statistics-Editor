@@ -145,6 +145,11 @@ export function resolveBranchSpec(
 	return branchMap[clean] ?? branchMap[clean.replace(/\s+/g, "")] ?? clean;
 }
 
+/** A range like 1-3 counts as its first level */
+export function rowLevel(row: Record<string, unknown>): number {
+	return Number(String(row["Level"]).split("-")[0]);
+}
+
 /** Slot of an upgrade in `;` lists. Rows can skip or repeat levels so their order is not it. */
 export function upgradeSlot(
 	upgrade: { Level?: number | string },

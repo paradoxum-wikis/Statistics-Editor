@@ -19,6 +19,7 @@ export {
 	getSchemaParent,
 	schemaIndexToLevel,
 	levelsOnBranch,
+	rowLevel,
 	upgradeSlot,
 	effectiveDetectionStart,
 	parseDetectionArray,

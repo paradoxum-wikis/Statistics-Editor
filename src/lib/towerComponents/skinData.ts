@@ -18,8 +18,10 @@ import {
 	gainsToDetectArray,
 	parseDetectionArray,
 	parseSchema,
+	rowLevel,
 	schemaBranches,
 	serializeDetectionFlags,
+	upgradeSlot,
 } from "#lib/neowtext/functions/index.js";
 import {
 	buildNamedTableCache,
@@ -340,7 +342,7 @@ class SkinData {
 					if (!token.trim()) continue;
 					const result = resolveToken(
 						token,
-						level,
+						row["Level"] ?? level,
 						row,
 						this.formulaTokens,
 						this.isPvp,
@@ -397,8 +399,7 @@ class SkinData {
 
 		let upgradeIdx = 0;
 		for (const row of this.rawRows) {
-			const n = Number(row["Level"]);
-			if (Number.isFinite(n) && n > 0) upgradeIdx++;
+			if (rowLevel(row) !== 0) upgradeIdx++;
 		}
 
 		for (let t = 0; t < this.extraTables.length; t++) {
@@ -528,12 +529,12 @@ class SkinData {
 	}
 
 	private applyDetectionFlags(flags: DetectionFlags[], rebuild: boolean) {
-		for (let i = 0; i < flags.length; i++) {
-			for (const type of DETECTION_TYPES) {
-				const value = flags[i][type];
-				if (i === 0) this.defaults.setDetection(type, value);
-				else if (this.upgrades[i - 1])
-					this.upgrades[i - 1].setDetection(type, value);
+		const schema = this.getSchema();
+		for (const type of DETECTION_TYPES) {
+			this.defaults.setDetection(type, flags[0][type]);
+			for (const upgrade of this.upgrades) {
+				const slot = upgradeSlot(upgrade.upgradeData, schema);
+				if (slot > 0) upgrade.setDetection(type, flags[slot][type]);
 			}
 		}
 		this.syncDetectionToken();
@@ -564,7 +565,6 @@ class SkinData {
 		const schema = this.getSchema();
 		const branches = schemaBranches(schema);
 		const b = branch || branches[0];
-		const slotCount = schema?.length ?? 1 + this.upgrades.length;
 
 		const gains = this.getDetectionGains() as Record<
 			string,
@@ -580,7 +580,7 @@ class SkinData {
 		const flags = parseDetectionArray(
 			gainsToDetectArray(gains, schema).split(";"),
 			schema,
-			slotCount,
+			this.detectionFlags().length,
 		);
 
 		if (this.isPvp) this.pvpOwnedDetectionTypes.add(type);
