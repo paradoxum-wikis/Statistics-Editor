@@ -1,26 +1,7 @@
 import Tower from "./tower";
 import { towerNames } from "./towers";
 import { fetchTowerWiki } from "#lib/services/fetchTowerWiki.js";
-import {
-	getDefaultFncKey,
-	getFncValue,
-	getCostValue,
-	resolveToken,
-	DETECTION_TYPES,
-	getSchemaIndex,
-	getSchemaParent,
-	parseDetectionArray,
-	rowLevel,
-} from "#lib/neowtext/functions/index.js";
-import {
-	buildNamedTableCache,
-	parseIndexOverrides,
-} from "#lib/neowtext/tableCache.js";
-import {
-	parseWikitext,
-	duplicateTableHeaders,
-	type TableData,
-} from "#lib/neowtext/parser.js";
+import { parseWikitext, duplicateTableHeaders } from "#lib/neowtext/parser.js";
 import { patchWikitext } from "#lib/neowtext/patcher.js";
 import {
 	clearProfileWikiOverrides,
@@ -35,7 +16,6 @@ import {
 	isCustomTower,
 	removeCustomTower,
 } from "./customTowers";
-import { isEditableRefSuffixCell, stripRefs } from "#lib/utils/format.js";
 import {
 	embedSeDirectives,
 	extractDirectives,
@@ -202,6 +182,7 @@ export default class TowerManager {
 		let currentSource = "";
 		let currentText = "";
 		let factoryDrift = false;
+		let tower = new Tower(name);
 
 		const countVarBlocks = (source: string): number =>
 			(source.match(/<var\b[^>]*>[\s\S]*?<\/var>/gi) || []).length;
@@ -251,17 +232,7 @@ export default class TowerManager {
 				currentText = loaded.text;
 				factoryDrift = loaded.factoryDrift === true;
 			}
-			const {
-				text: parseText,
-				baseline: diffBaseline,
-				memo,
-			} = extractDirectives(currentText);
-			if (this.debug())
-				console.log(
-					`[TowerManager] Loaded effective wikitext from ${currentSource}, length: ${currentText.length}, se-diff cells: ${Object.keys(diffBaseline).length}, se-memo chars: ${memo.length}`,
-				);
-
-			const parsed = parseWikitext(parseText);
+			const parsed = parseWikitext(currentText);
 			if (this.debug()) {
 				console.log(`[TowerManager] Using wikitext source: ${currentSource}`);
 				console.log("[TowerManager] Wikitext diagnostics:", {
@@ -273,413 +244,8 @@ export default class TowerManager {
 				console.log("[TowerManager] Parsed Variables:", parsed.variables);
 			}
 
-			const towerJson: any = {};
-
-			const inheritTableName = (index: number, name: string) => {
-				if (name) return name;
-				const base = Object.values(towerJson)[0] as {
-					TableName: string;
-					ExtraTables: { name: string }[];
-				};
-				if (!base) return name;
-				return index === 0 ? base.TableName : base.ExtraTables[index - 1].name;
-			};
-
-			const buildSkinJson = (
-				tableData: TableData,
-				isPvp: boolean,
-				extraTables: TableData[],
-				primaryTableIndex: number,
-				variantPrefix: string,
-			) => {
-				const defaults: any = {};
-				const upgrades: any[] = [];
-
-				const { rows } = tableData;
-
-				const formulaTokens = { ...parsed.variables };
-
-				const getArr = (val?: string) =>
-					val ? val.split(";").map((s) => s.trim()) : [];
-				const v = parsed.variables;
-				const indexOverrides = parseIndexOverrides(getFncValue(v, "INDEX"));
-				const tableCache = buildNamedTableCache(
-					[
-						{
-							...tableData,
-							name: inheritTableName(0, tableData.name),
-						},
-						...extraTables.map((t, i) => ({
-							...t,
-							name: inheritTableName(i + 1, t.name),
-						})),
-					],
-					indexOverrides,
-				);
-				const branchMapping: Record<string, string> = {};
-				const branchNames = getArr(
-					getFncValue(v, "BRANCH", variantPrefix),
-				).filter(Boolean);
-
-				const schemaStr = getFncValue(v, "SCHEMA");
-				const schema = schemaStr ? getArr(schemaStr).filter(Boolean) : null;
-
-				if (schema && schema.length > 0) {
-					const trunkLetter = schema[0] || "N";
-					const uniqueBranches = Array.from(new Set(schema)).filter(
-						(x) => x !== trunkLetter,
-					);
-					branchNames.forEach((name, i) => {
-						if (name && uniqueBranches[i])
-							branchMapping[name] = uniqueBranches[i];
-					});
-				}
-
-				const baseCosts = getArr(getCostValue(v));
-				const baseDetects = getArr(getFncValue(v, "DETECTION"));
-				const baseUpgs = getArr(getFncValue(v, "UPGRADE"));
-				const baseIcons = getArr(getFncValue(v, "UPGRADEICON"));
-
-				const mergeArrays = (base: string[], pvp?: string[]) => {
-					if (!pvp || pvp.length === 0) return base;
-					const max = Math.max(base.length, pvp.length);
-					return Array.from({ length: max }, (_, i) => {
-						const pv = pvp[i]?.trim();
-						return pv !== undefined && pv !== "" ? pv : (base[i] ?? "");
-					});
-				};
-
-				const costs = mergeArrays(
-					baseCosts,
-					getArr(getCostValue(v, variantPrefix)),
-				);
-				const detects = mergeArrays(
-					baseDetects,
-					getArr(getFncValue(v, "DETECTION", variantPrefix)),
-				);
-				const upgs = mergeArrays(
-					baseUpgs,
-					getArr(getFncValue(v, "UPGRADE", variantPrefix)),
-				);
-				const icons = mergeArrays(
-					baseIcons,
-					getArr(getFncValue(v, "UPGRADEICON", variantPrefix)),
-				);
-
-				formulaTokens[getDefaultFncKey("DETECTION")] = detects.join("; ");
-				formulaTokens[getDefaultFncKey("UPGRADE")] = upgs.join("; ");
-				formulaTokens[getDefaultFncKey("UPGRADEICON")] = icons.join("; ");
-				const variantBranch = getFncValue(v, "BRANCH", variantPrefix);
-				if (variantBranch !== undefined) {
-					formulaTokens[getDefaultFncKey("BRANCH")] = variantBranch;
-				}
-
-				const getIndex = getSchemaIndex.bind(null, schema);
-				const getParent = getSchemaParent.bind(null, schema);
-
-				const globalDetections = parseDetectionArray(
-					detects,
-					schema,
-					schema?.length ??
-						1 + Math.max(...rows.map((row) => rowLevel(row) || 0)),
-				);
-
-				const cellFormulaTokens: Record<string, Record<string, string>> = {};
-				let prevPrice = 0;
-
-				for (let rowIdx = 0; rowIdx < rows.length; rowIdx++) {
-					const row = rows[rowIdx];
-					const numericLevel = rowLevel(row);
-					const levelKey = String(rowIdx);
-					cellFormulaTokens[levelKey] ??= {};
-					const formulaEntries = (Object.entries(row) as [string, unknown][])
-						.map(([k, v]): [string, string, string] | null => {
-							if (typeof v !== "string") return null;
-							const stripped = stripRefs(v).trim();
-							if (
-								!/\$[^$]+\$/.test(stripped) &&
-								!/^{{#expr:.*}}$/i.test(stripped) &&
-								!isEditableRefSuffixCell(v, formulaTokens)
-							)
-								return null;
-							return [k, stripped, v];
-						})
-						.filter((x): x is [string, string, string] => x !== null);
-
-					for (let pass = 0; pass < 2; pass++) {
-						for (const [key, val, ogVal] of formulaEntries) {
-							const result = resolveToken(
-								val,
-								Number.isFinite(numericLevel) ? numericLevel : rowIdx,
-								row,
-								formulaTokens,
-								isPvp,
-								0,
-								tableCache,
-								false,
-								false,
-								undefined,
-								undefined,
-								variantPrefix,
-							);
-							if (result !== undefined) {
-								cellFormulaTokens[levelKey][key] = ogVal;
-								row[key] = result;
-							} else if (isEditableRefSuffixCell(ogVal, formulaTokens)) {
-								cellFormulaTokens[levelKey][key] = ogVal;
-							}
-						}
-					}
-
-					const tpRaw = row["Total Cost"] ?? row["Total Price"];
-					const totalPrice =
-						typeof tpRaw === "string"
-							? Number(tpRaw.replace(/[^0-9.-]+/g, ""))
-							: Number(tpRaw);
-
-					const detections: Record<string, boolean> = {};
-					const idx = Number.isFinite(numericLevel)
-						? getIndex(numericLevel, "")
-						: -1;
-
-					if (idx >= 0 && idx < globalDetections.length) {
-						const gd = globalDetections[idx];
-						const parentIdx = getParent(idx);
-						const parentGd =
-							parentIdx >= 0
-								? globalDetections[parentIdx]
-								: { Hidden: false, Lead: false, Flying: false };
-
-						for (const type of DETECTION_TYPES) {
-							if (gd[type]) {
-								detections[type] = true;
-								if (!parentGd[type] && this.debug()) {
-									console.log(
-										`[TowerManager] Found detection var ${type} at level ${numericLevel}`,
-									);
-								}
-							}
-						}
-					}
-
-					if (Number.isFinite(numericLevel) && numericLevel === 0) {
-						const parsedPrice = Number(costs[0]?.replace(/[^0-9.-]+/g, ""));
-						Object.assign(defaults, row, {
-							Price: !isNaN(parsedPrice) ? parsedPrice : totalPrice,
-						});
-						if (Object.keys(detections).length)
-							defaults.Detections = detections;
-						prevPrice = totalPrice;
-					} else {
-						const idx = Number.isFinite(numericLevel)
-							? getIndex(numericLevel, "")
-							: -1;
-						const parsedCost =
-							idx >= 0 ? Number(costs[idx]?.replace(/[^0-9.-]+/g, "")) : NaN;
-						const cost = !isNaN(parsedCost)
-							? parsedCost
-							: totalPrice - prevPrice;
-						prevPrice = totalPrice;
-
-						const upgrade: any = {
-							Cost: cost,
-							Stats: { ...row },
-							Level: Number.isFinite(numericLevel) ? row["Level"] : NaN,
-						};
-						if (Object.keys(detections).length)
-							upgrade.Stats.Detections = detections;
-
-						const upgIndex = idx >= 0 ? idx - 1 : -1;
-
-						if (upgIndex >= 0 && upgs[upgIndex]) upgrade.Title = upgs[upgIndex];
-						if (upgIndex >= 0 && icons[upgIndex])
-							upgrade.Image = icons[upgIndex];
-
-						upgrades.push(upgrade);
-					}
-				}
-
-				const resolvedExtraTables = extraTables.map((extra) => {
-					const cellFormulaTokens: Record<string, Record<string, string>> = {};
-					const bSuffix = branchMapping[extra.name.trim()] || "";
-
-					return {
-						...extra,
-						branchSuffix: bSuffix,
-						cellFormulaTokens,
-						rows: extra.rows.map((row, extraIdx) => {
-							const resRow = { ...row };
-							const levelKey = String(extraIdx);
-							cellFormulaTokens[levelKey] ??= {};
-							const numericLevel = Number(resRow["Level"]);
-
-							const levelVal = Number.isFinite(numericLevel)
-								? String(resRow["Level"]) + (bSuffix ? bSuffix : "")
-								: extraIdx;
-
-							const formulaEntries = (
-								Object.entries(resRow) as [string, unknown][]
-							)
-								.map(([k, v]): [string, string, string] | null => {
-									if (typeof v !== "string") return null;
-									const stripped = stripRefs(v).trim();
-									if (
-										!/\$[^$]+\$/.test(stripped) &&
-										!/^{{#expr:.*}}$/i.test(stripped) &&
-										!isEditableRefSuffixCell(v, formulaTokens)
-									)
-										return null;
-									return [k, stripped, v];
-								})
-								.filter((x): x is [string, string, string] => x !== null);
-
-							for (let pass = 0; pass < 2; pass++) {
-								for (const [key, val, ogVal] of formulaEntries) {
-									const result = resolveToken(
-										val,
-										levelVal,
-										resRow,
-										formulaTokens,
-										isPvp,
-										0,
-										tableCache,
-										false,
-										false,
-										undefined,
-										undefined,
-										variantPrefix,
-									);
-									if (result !== undefined) {
-										cellFormulaTokens[levelKey][key] = ogVal;
-										resRow[key] = result;
-									} else if (isEditableRefSuffixCell(ogVal, formulaTokens)) {
-										cellFormulaTokens[levelKey][key] = ogVal;
-									}
-								}
-							}
-
-							return resRow;
-						}),
-					};
-				});
-
-				for (const extra of resolvedExtraTables) {
-					const bSuffix = extra.branchSuffix;
-					if (!bSuffix) continue;
-					for (const resRow of extra.rows) {
-						const numericLevel = Number(resRow["Level"]);
-						if (Number.isFinite(numericLevel) && numericLevel > 0) {
-							const idx = getIndex(numericLevel, bSuffix);
-							const parsedCost =
-								idx >= 0 ? Number(costs[idx]?.replace(/[^0-9.-]+/g, "")) : NaN;
-							const cost = !isNaN(parsedCost) ? parsedCost : 0;
-							const levelVal =
-								String(resRow["Level"]) + (bSuffix ? bSuffix : "");
-
-							const upgrade: any = {
-								Cost: cost,
-								Stats: { ...resRow },
-								Level: levelVal,
-							};
-
-							if (idx >= 0 && idx < globalDetections.length) {
-								const gd = globalDetections[idx];
-								const detections: Record<string, boolean> = {};
-								const parentIdx = getParent(idx);
-								const parentGd =
-									parentIdx >= 0
-										? globalDetections[parentIdx]
-										: { Hidden: false, Lead: false, Flying: false };
-
-								for (const type of DETECTION_TYPES) {
-									if (gd[type]) {
-										detections[type] = true;
-										if (!parentGd[type] && this.debug()) {
-											console.log(
-												`[TowerManager] Found detection var ${type} at level ${numericLevel}`,
-											);
-										}
-									}
-								}
-								if (Object.keys(detections).length)
-									upgrade.Stats.Detections = detections;
-							}
-
-							const upgIndex = idx >= 0 ? idx - 1 : -1;
-
-							if (upgIndex >= 0 && upgs[upgIndex])
-								upgrade.Title = upgs[upgIndex];
-							if (upgIndex >= 0 && icons[upgIndex])
-								upgrade.Image = icons[upgIndex];
-
-							upgrades.push(upgrade);
-						}
-					}
-				}
-
-				const outCache = buildNamedTableCache(
-					[
-						{
-							...tableData,
-							name: inheritTableName(0, tableData.name),
-							rows,
-						},
-						...resolvedExtraTables.map((t, i) => ({
-							...t,
-							name: inheritTableName(i + 1, t.name),
-						})),
-					],
-					indexOverrides,
-				);
-
-				return {
-					Defaults: defaults,
-					Upgrades: upgrades,
-					Headers: tableData.headers,
-					RawHeaders: tableData.rawHeaders,
-					TableIndex: tableData.index,
-					TableName: tableData.name || "",
-					RawRows: rows,
-					FormulaTokens: formulaTokens,
-					CellFormulaTokens: cellFormulaTokens,
-					IsPvp: isPvp,
-					MoneyCells: tableData.moneyCells ?? [],
-					RecursionCells: tableData.recursionCells ?? [],
-					RecursionOnlyCells: tableData.recursionOnlyCells ?? [],
-					RecursionTokens: tableData.recursionTokens ?? [],
-					WrapCells: tableData.wrapCells ?? [],
-					WikiCells: tableData.wikiCells ?? [],
-					ExtraTables: resolvedExtraTables,
-					TableCache: outCache,
-					PrimaryTableIndex: primaryTableIndex,
-					VariantPrefix: variantPrefix,
-				};
-			};
-
-			const tabPrefix = (tabName: string) =>
-				tabName.trim().replace(/[^a-zA-Z0-9]+/g, "");
-
-			for (const [tabName, tables] of Object.entries(parsed.tabs)) {
-				const isPvp = /pvp/i.test(tabName);
-				const variantPrefix = tabPrefix(tabName);
-				const pIdx = (tables as TableData[]).findIndex((t) =>
-					t.headers.includes("Level"),
-				);
-				const primaryTable = pIdx !== -1 ? tables[pIdx] : tables[0];
-				const extraTables = (tables as TableData[]).filter(
-					(_, i) => i !== Math.max(0, pIdx),
-				);
-
-				towerJson[tabName] = buildSkinJson(
-					primaryTable,
-					isPvp,
-					extraTables,
-					Math.max(0, pIdx),
-					variantPrefix,
-				);
-			}
-
-			const sourceIssues = Object.entries(parsed.tabs).flatMap(
+			tower = new Tower(name, parsed.variables, parsed.tabs);
+			tower.sourceIssues = Object.entries(parsed.tabs).flatMap(
 				([tabName, tables]) =>
 					tables.flatMap((table) => {
 						const duplicates = duplicateTableHeaders(table.headers);
@@ -692,36 +258,24 @@ export default class TowerManager {
 						];
 					}),
 			);
-
-			const towerData = new Tower(name, towerJson);
-			if (sourceIssues.length) {
-				towerData.isMalformed = true;
-				towerData.sourceIssues = sourceIssues;
-			}
-			Object.assign(towerData, {
-				sourceWikitext: currentText,
-				wikitextSource: currentSource,
-				factoryDrift,
-				diffBaseline,
-				editorMemo: memo,
-			});
-
-			if (ephemeral) return towerData;
-			return (this.towers[lower] = towerData);
 		} catch (err) {
 			console.error("Failed to load wikitext for", name, ":", err);
-			const towerData = new Tower(name, {});
-			const { baseline: diffBaseline, memo } = extractDirectives(currentText);
-			Object.assign(towerData, {
-				sourceWikitext: currentText,
-				wikitextSource: currentSource,
-				factoryDrift,
-				diffBaseline,
-				editorMemo: memo,
-			});
-			if (ephemeral) return towerData;
-			return (this.towers[lower] = towerData);
 		}
+
+		const { baseline: diffBaseline, memo } = extractDirectives(currentText);
+		if (this.debug())
+			console.log(
+				`[TowerManager] Loaded effective wikitext from ${currentSource}, length: ${currentText.length}, se-diff cells: ${Object.keys(diffBaseline).length}, se-memo chars: ${memo.length}`,
+			);
+		Object.assign(tower, {
+			sourceWikitext: currentText,
+			wikitextSource: currentSource,
+			factoryDrift,
+			diffBaseline,
+			editorMemo: memo,
+		});
+		if (!ephemeral) this.towers[lower] = tower;
+		return tower;
 	}
 
 	async getTowerNames(refresh = false): Promise<string[]> {

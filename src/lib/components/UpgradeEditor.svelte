@@ -14,38 +14,23 @@
 
 	let upgradeRows = $derived.by((): UpgradeRow[] => {
 		towerStore.refreshTrigger;
-		if (!skinData?.upgrades?.length) return [];
-		return skinData.upgrades.map((upgrade: any, index: number) => ({
+		if (!skinData) return [];
+		const { upgrades, titles, images } = skinData;
+		return upgrades.map(({ slot }, index) => ({
 			index,
-			title: upgrade.upgradeData?.Title ?? "",
-			image: upgrade.upgradeData?.Image ?? "",
+			title: titles[slot - 1] ?? "",
+			image: images[slot - 1] ?? "",
 		}));
 	});
 
-	function updateTitle(index: number, value: string) {
+	function updateList(list: "titles" | "images", index: number, value: string) {
 		const tower = towerStore.selectedData;
-		if (!tower) return;
-		const currentSkin = tower.getSkin(towerStore.selectedSkinName);
-		if (!currentSkin) return;
-
-		for (const skin of getTargetSkins(tower, currentSkin)) {
-			skin.upgrades[index].upgradeData.Title = value;
-		}
-
-		towerStore.markDirty();
-	}
-
-	function updateImage(index: number, value: string) {
-		const tower = towerStore.selectedData;
-		if (!tower) return;
-		const currentSkin = tower.getSkin(towerStore.selectedSkinName);
-		if (!currentSkin) return;
-
-		for (const skin of getTargetSkins(tower, currentSkin)) {
-			skin.upgrades[index].upgradeData.Image = value;
-		}
-
-		imageLoader.clearUpgradeImageCache(tower.name, index);
+		if (!tower || !skinData) return;
+		const { slot } = skinData.upgrades[index];
+		for (const skin of getTargetSkins(tower, skinData))
+			skin[list][slot - 1] = value;
+		if (list === "images")
+			imageLoader.clearUpgradeImageCache(tower.name, index);
 		towerStore.markDirty();
 	}
 </script>
@@ -75,7 +60,8 @@
 								class="input compact placeholder:text-muted-foreground/40"
 								placeholder="-"
 								value={row.title}
-								onchange={(e) => updateTitle(row.index, e.currentTarget.value)}
+								onchange={(e) =>
+									updateList("titles", row.index, e.currentTarget.value)}
 							/>
 						</div>
 						<div class="flex items-center gap-1.5">
@@ -87,7 +73,8 @@
 								class="input compact placeholder:text-muted-foreground/40"
 								placeholder="-"
 								value={row.image}
-								onchange={(e) => updateImage(row.index, e.currentTarget.value)}
+								onchange={(e) =>
+									updateList("images", row.index, e.currentTarget.value)}
 							/>
 						</div>
 					</div>

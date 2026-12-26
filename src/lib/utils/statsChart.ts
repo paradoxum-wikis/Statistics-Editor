@@ -5,15 +5,13 @@ import {
 	toNumericValue,
 } from "#lib/utils/format.js";
 import {
-	buildActiveSkinTables,
+	skinTables,
 	shownCells,
 	shownPage,
 	tableRows,
-	type TableConfig,
 	type TableRow,
 } from "#lib/towerTable.js";
 import {
-	parseSchema,
 	schemaBranches,
 	schemaIndexToLevel,
 } from "#lib/neowtext/functions/schema.js";
@@ -77,9 +75,8 @@ function headerLabel(h: string): string {
 	return normalizeColumnKey(h);
 }
 
-function extractCostArray(skin: SkinData | null | undefined): number[] {
-	if (!skin?.formulaTokens) return [];
-	const raw = getCostValue(skin.formulaTokens, skin.variantPrefix) || "";
+function extractCostArray(skin: SkinData): number[] {
+	const raw = getCostValue(skin.tower.variables, skin.variantPrefix) || "";
 	if (!raw) return [];
 	return raw.split(";").map((part) => {
 		const n = parseNumeric(part.trim());
@@ -97,13 +94,15 @@ function shortBranchName(name: string): string {
 	);
 }
 
-function branchLabels(tokens: Record<string, string>): Record<string, string> {
-	const schema = parseSchema(getFncValue(tokens, "SCHEMA"));
-	if (!schema?.length) return {};
+function branchLabels(skin: SkinData): Record<string, string> {
+	const schema = skin.getSchema();
+	if (!schema) return {};
 	const branches = schemaBranches(schema);
 	const trunk = branches[0] || "N";
 	const letters = branches.filter((b) => b !== trunk);
-	const names = (getFncValue(tokens, "BRANCH") || "")
+	const names = (
+		getFncValue(skin.tower.variables, "BRANCH", skin.variantPrefix) || ""
+	)
 		.split(";")
 		.map((s) => s.trim())
 		.filter(Boolean);
@@ -146,9 +145,15 @@ function cashFromRow(
 	return run + (addCost != null && Number.isFinite(addCost) ? addCost : 0);
 }
 
+type ChartTable = {
+	tableIdx: number;
+	headers: string[];
+	branch: string;
+	rows: TableRow[];
+};
+
 type TowerCtx = {
-	active: NonNullable<ReturnType<typeof buildActiveSkinTables>>;
-	rows: Map<TableConfig, TableRow[]>;
+	tables: ChartTable[];
 	costs: number[];
 	schema: string[] | null;
 	trunk: string;
@@ -162,25 +167,25 @@ function towerCtx(
 	rof: boolean,
 	edit: EditCell | undefined,
 ): TowerCtx | null {
-	const active = buildActiveSkinTables(tower, skinName);
-	if (!active) return null;
-	const tokens = active.skin.formulaTokens ?? {};
-	const schema = parseSchema(getFncValue(tokens, "SCHEMA"));
+	const skin = tower.getSkin(skinName);
+	if (!skin) return null;
+	const schema = skin.getSchema();
+	const trunk = schemaBranches(schema)[0];
 	const page = shownPage(tower, edit);
 	return {
-		active,
-		rows: new Map(
-			active.orderedTables.map((cfg) => [
-				cfg,
-				tableRows(
-					cfg.headers,
-					shownCells(cfg, page.tables[cfg.index], rof, edit),
-				),
-			]),
-		),
-		costs: extractCostArray(active.skin),
+		tables: skinTables(skin).map((config) => {
+			const { table, tableIdx } = config;
+			const cells = shownCells(config, page.tables[table.index], rof, edit);
+			return {
+				tableIdx,
+				headers: table.headers,
+				branch: (table.branchSuffix || trunk).toUpperCase(),
+				rows: tableRows(table.headers, cells),
+			};
+		}),
+		costs: extractCostArray(skin),
 		schema,
-		trunk: schemaBranches(schema)[0] || "N",
+		trunk,
 	};
 }
 
@@ -201,9 +206,8 @@ function getTowerCtx(
 export function listScopes(tower: Tower, skinName: string): ComparatorScope[] {
 	const skin = tower.getSkin(skinName);
 	if (!skin) return [];
-	const tokens = skin.formulaTokens ?? {};
-	const schema = parseSchema(getFncValue(tokens, "SCHEMA"));
-	const labels = branchLabels(tokens);
+	const schema = skin.getSchema();
+	const labels = branchLabels(skin);
 	const branches = schemaBranches(schema);
 	const trunk = branches[0] || "N";
 	const pathLetters = branches.filter((b) => b !== trunk);
@@ -219,18 +223,17 @@ export function listScopes(tower: Tower, skinName: string): ComparatorScope[] {
 				{
 					kind: "linear" as const,
 					id: "linear",
-					label: normalizeColumnKey(skin.tableName) || "Master",
+					label: normalizeColumnKey(skin.tables[0].name) || "Master",
 				},
 			];
 
-	for (let i = 0; i < (skin.extraTables?.length ?? 0); i++) {
-		const ext = skin.extraTables![i];
-		if (ext.branchSuffix) continue;
+	for (const [i, table] of skin.tables.entries()) {
+		if (i === 0 || table.branchSuffix) continue;
 		scopes.push({
 			kind: "table",
-			id: `table:${i + 1}`,
-			tableIdx: i + 1,
-			label: normalizeColumnKey(ext.name) || `Table ${i + 1}`,
+			id: `table:${i}`,
+			tableIdx: i,
+			label: normalizeColumnKey(table.name) || `Table ${i}`,
 		});
 	}
 	return scopes;
@@ -243,7 +246,16 @@ export function resolveScope(
 	return scopes.find((s) => s.id === scopeId);
 }
 
-function metricsFromRows(headers: string[], rows: TableRow[]): string[] {
+function scopeTable(
+	{ tables }: TowerCtx,
+	scope: ComparatorScope,
+): ChartTable | undefined {
+	return scope.kind === "table"
+		? tables.find((t) => t.tableIdx === scope.tableIdx)
+		: tables[0];
+}
+
+function metricsFromRows({ headers, rows }: ChartTable): string[] {
 	const out: string[] = [];
 	for (const h of headers) {
 		const label = headerLabel(h);
@@ -257,19 +269,15 @@ function metricsFromRows(headers: string[], rows: TableRow[]): string[] {
 
 function metricsForScope(ctx: TowerCtx, scope: ComparatorScope): string[] {
 	if (scope.kind === "table" || scope.kind === "linear") {
-		const cfg =
-			scope.kind === "table"
-				? ctx.active.orderedTables.find((t) => t.tableIdx === scope.tableIdx)
-				: ctx.active.orderedTables[0];
-		if (!cfg) return [];
-		return metricsFromRows(cfg.headers, ctx.rows.get(cfg)!);
+		const table = scopeTable(ctx, scope);
+		if (!table) return [];
+		return metricsFromRows(table);
 	}
 
 	const labels = new Set<string>();
-	for (const cfg of ctx.active.orderedTables) {
-		const b = (cfg.branchSuffix || ctx.trunk).toUpperCase();
-		if (b !== ctx.trunk && b !== scope.letter) continue;
-		for (const m of metricsFromRows(cfg.headers, ctx.rows.get(cfg)!)) {
+	for (const table of ctx.tables) {
+		if (table.branch !== ctx.trunk && table.branch !== scope.letter) continue;
+		for (const m of metricsFromRows(table)) {
 			labels.add(m);
 		}
 	}
@@ -335,17 +343,11 @@ function pointX(
 
 function indexByBranchLevel(
 	ctx: TowerCtx,
-): Map<string, { config: TableConfig; row: TableRow }> {
-	const map = new Map<string, { config: TableConfig; row: TableRow }>();
-	for (const cfg of ctx.active.orderedTables) {
-		const branch = (cfg.branchSuffix || ctx.trunk).toUpperCase();
-		const rows = ctx.rows.get(cfg)!;
-		for (let r = 0; r < rows.length; r++) {
-			map.set(`${branch}|${rowLevel(rows[r], r)}`, {
-				config: cfg,
-				row: rows[r],
-			});
-		}
+): Map<string, { headers: string[]; row: TableRow }> {
+	const map = new Map<string, { headers: string[]; row: TableRow }>();
+	for (const { headers, branch, rows } of ctx.tables) {
+		for (const [r, row] of rows.entries())
+			map.set(`${branch}|${rowLevel(row, r)}`, { headers, row });
 	}
 	return map;
 }
@@ -361,15 +363,12 @@ function pointsForScope(
 	const points: StatsChartPoint[] = [];
 
 	if (scope.kind === "table" || scope.kind === "linear") {
-		const cfg =
-			scope.kind === "table"
-				? ctx.active.orderedTables.find((t) => t.tableIdx === scope.tableIdx)
-				: ctx.active.orderedTables[0];
-		if (!cfg) return [];
-		const rows = ctx.rows.get(cfg)!;
+		const table = scopeTable(ctx, scope);
+		if (!table) return [];
+		const { headers, rows } = table;
 		let run = 0;
 		for (let i = 0; i < rows.length; i++) {
-			const y = metricValue(rows[i], cfg.headers, metric);
+			const y = metricValue(rows[i], headers, metric);
 			if (y == null) continue;
 			const add = Number.isFinite(ctx.costs[i]) ? ctx.costs[i] : null;
 			const px = pointX(xKey, rows[i], rowLevel(rows[i], i), add, run);
@@ -389,7 +388,7 @@ function pointsForScope(
 		if (branch !== ctx.trunk && branch !== scope.letter) continue;
 		const hit = byBL.get(`${branch}|${level}`);
 		if (!hit) continue;
-		const y = metricValue(hit.row, hit.config.headers, metric);
+		const y = metricValue(hit.row, hit.headers, metric);
 		if (y == null) continue;
 		const add = Number.isFinite(ctx.costs[i]) ? ctx.costs[i] : null;
 		const px = pointX(xKey, hit.row, level, add, run);

@@ -2,15 +2,13 @@
 	import {
 		formulaSourceTip,
 		getDeltaForCell,
-		getEditableCellRawValue,
-		isCellEditable,
 		type Note,
 		type TableConfig,
 		type TableRow,
 	} from "#lib/towerTable.js";
 	import type { EngineTable } from "#lib/neowtext/engine/index.js";
+	import { cellSource, isLiteralCell } from "#lib/neowtext/tableCell.js";
 	import { settingsStore } from "#lib/stores/settings.svelte.js";
-	import { formatCellHold } from "#lib/cellInspect.js";
 	import CellRefs from "./CellRefs.svelte";
 	import TowerTableCell from "./TowerTableCell.svelte";
 	import CellInspectorModal from "./CellInspectorModal.svelte";
@@ -80,12 +78,8 @@
 		if (hoveredCol !== null) hoveredCol = null;
 	}
 
-	const fTokens = $derived(
-		(config.skinData?.formulaTokens ?? config.formulaTokens ?? {}) as Record<
-			string,
-			string
-		>,
-	);
+	const headers = $derived(config.table.headers);
+	const variables = $derived(config.skin.tower.variables);
 </script>
 
 <div
@@ -101,13 +95,13 @@
 		<thead class="table-head">
 			{#if table.title}
 				<tr>
-					<th colspan={config.headers.length} class="table-name-header">
+					<th colspan={headers.length} class="table-name-header">
 						<CellRefs value={table.title} {notes} />
 					</th>
 				</tr>
 			{/if}
 			<tr>
-				{#each config.headers as header, hIdx (header)}
+				{#each headers as header, hIdx (header)}
 					<th
 						scope="col"
 						data-col={hIdx}
@@ -127,7 +121,7 @@
 		<tbody class="table-body">
 			{#each cells as row, rowIdx (rowIdx)}
 				<tr class="table-row">
-					{#each config.headers as header, hIdx (`${hIdx}:${header}`)}
+					{#each headers as header, hIdx (`${hIdx}:${header}`)}
 						{#if header === "Level"}
 							<td
 								class="table-cell-sticky"
@@ -137,33 +131,21 @@
 								{row[hIdx] ?? rowIdx}
 							</td>
 						{:else}
-							{@const editable = isCellEditable(config, header, rowIdx)}
-							{@const wrap = config.wrapCells?.[rowIdx]?.[header] ?? ""}
-							{@const rawValue = getEditableCellRawValue(
-								config,
+							{@const source = cellSource(
+								config.table.rows,
 								rowIdx,
 								header,
+								variables,
 							)}
-							{@const rec =
-								config.recursionCells?.[rowIdx]?.includes(header) === true}
-							{@const recOnly =
-								config.recursionOnlyCells?.[rowIdx]?.includes(header) === true}
-							{@const recTok = config.recursionTokens?.[rowIdx]?.[header] ?? ""}
-							{@const hold = formatCellHold(
-								rawValue,
-								wrap || null,
-								rec,
-								recOnly,
-								recTok,
-							)}
+							{@const editable = isLiteralCell(source, variables)}
 							{@const formulaSource = editable
 								? null
-								: formulaSourceTip(rawValue, fTokens)}
+								: formulaSourceTip(source, variables)}
 							{@const deltaInfo = showDiff
 								? getDeltaForCell(
 										baseline,
 										compareRows[rowIdx]?.[header],
-										config.skinName,
+										config.skin.name,
 										config.tableIdx,
 										rowIdx,
 										header,
@@ -183,7 +165,7 @@
 							>
 								<TowerTableCell
 									text={row[hIdx] ?? ""}
-									editText={hold}
+									editText={config.table.rows[rowIdx][header]}
 									{editable}
 									{disabled}
 									{formulaSource}

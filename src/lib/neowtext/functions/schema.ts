@@ -1,4 +1,4 @@
-import { stripRefs } from "#lib/utils/format.js";
+import { parseNumeric, stripRefs } from "#lib/utils/format.js";
 import { getFncValue, getVariantFncKey } from "./keys";
 
 export function parseSchema(schemaStr: string | undefined): string[] | null {
@@ -150,19 +150,6 @@ export function rowLevel(row: Record<string, unknown>): number {
 	return Number(String(row["Level"]).split("-")[0]);
 }
 
-/** Slot of an upgrade in `;` lists. Rows can skip or repeat levels so their order is not it. */
-export function upgradeSlot(
-	upgrade: { Level?: number | string },
-	schema: string[] | null,
-): number {
-	const level = upgrade.Level ?? 0;
-	return getSchemaIndex(
-		schema,
-		parseLevelNumber(level),
-		parseLevelBranch(level),
-	);
-}
-
 export function parseLevelNumber(level: number | string): number {
 	const parsed = typeof level === "number" ? level : parseInt(level, 10);
 	return Number.isFinite(parsed) ? parsed : 0;
@@ -171,4 +158,66 @@ export function parseLevelNumber(level: number | string): number {
 export function parseLevelBranch(level: number | string): string {
 	if (typeof level !== "string") return "";
 	return level.match(/[A-Za-z]+$/)?.[0] ?? "";
+}
+
+/**
+ * True when the var body is a numeric semicolon list and not a formula.
+ * Empty bodies return true as callers that need a `;` marker must gate on `includes(";")`.
+ */
+export function isNumericArrayBody(raw: string): boolean {
+	const s = stripRefs(raw).trim();
+	if (!s) return true;
+	if (/\{\{|#expr/i.test(s)) return false;
+
+	if (!s.includes(";")) return !Number.isNaN(parseNumeric(s));
+
+	for (const part of s.split(";")) {
+		const t = part.trim();
+		if (t === "") continue;
+		if (Number.isNaN(parseNumeric(t))) return false;
+	}
+	return true;
+}
+
+/** Which series indices TOTAL-* includes at `level` with respect to schema. */
+export function seriesIndicesThroughLevel(
+	length: number,
+	level: number | string,
+	tokens: Record<string, string>,
+	branchOverride?: string,
+	branchMap?: Record<string, string>,
+): boolean[] {
+	const out = Array<boolean>(length).fill(false);
+	const numericLevel = parseLevelNumber(level);
+	const branch = branchOverride || parseLevelBranch(level);
+	const resolvedBranch =
+		branch && branchMap ? resolveBranchSpec(branch, branchMap) : branch;
+	const schemaStr = getFncValue(tokens, "SCHEMA");
+
+	if (!schemaStr) {
+		for (let i = 0; i <= numericLevel && i < length; i++) out[i] = true;
+		return out;
+	}
+
+	const schema = schemaStr
+		.split(";")
+		.map((s) => s.trim())
+		.filter(Boolean);
+	const trunkLetter = schema[0] || "N";
+	const targetBranch = resolvedBranch || trunkLetter;
+	let trunkLevel = 0;
+	const branchLevels: Record<string, number> = {};
+
+	for (let i = 0; i < length; i++) {
+		const letter = schema[i] || trunkLetter;
+		if (letter === trunkLetter) {
+			out[i] = targetBranch === trunkLetter ? trunkLevel <= numericLevel : true;
+			trunkLevel++;
+		} else {
+			if (branchLevels[letter] === undefined) branchLevels[letter] = trunkLevel;
+			out[i] = targetBranch === letter && branchLevels[letter] <= numericLevel;
+			branchLevels[letter]++;
+		}
+	}
+	return out;
 }

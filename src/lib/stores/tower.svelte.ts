@@ -329,11 +329,6 @@ class TowerStore {
 		this.refresh();
 	}
 
-	captureBaselineCell(key: string, value: unknown): void {
-		if (key in this.baseline) return;
-		this.baseline = { ...this.baseline, [key]: value };
-	}
-
 	/**
 	 * Persists changes to storage.
 	 * @param diffBaseline Changed-cell baseline snapshot for @se-diff (empty removes block).

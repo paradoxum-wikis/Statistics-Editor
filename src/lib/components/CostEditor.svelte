@@ -5,10 +5,8 @@
 	import SubtleRow from "./smol/SubtleRow.svelte";
 	import Tip from "./smol/Tip.svelte";
 	import { CircleDollarSign } from "@lucide/svelte";
-	import { columnKeysEqual, parseNumeric } from "#lib/utils/format.js";
+	import { parseNumeric } from "#lib/utils/format.js";
 	import { getFncValue } from "#lib/neowtext/functions/index.js";
-	import { mkCellKey } from "#lib/neowtext/directives.js";
-	import type SkinData from "#lib/towerComponents/skinData.js";
 
 	type CostRow = {
 		level: number;
@@ -21,86 +19,38 @@
 		towerStore.selectedData?.getSkin(towerStore.selectedSkinName),
 	);
 
-	let hasFncCost = $derived.by(() => {
+	let costs = $derived.by(() => {
 		towerStore.refreshTrigger;
-		if (!skinData) return false;
 		return (
+			skinData &&
 			getFncValue(
-				skinData.formulaTokens,
+				skinData.tower.variables,
 				"COST",
 				skinData.isPvp ? skinData.variantPrefix : undefined,
-			) !== undefined
+			)?.split(";")
 		);
 	});
 
-	function costAt(skin: SkinData, level: number): number {
-		const num = parseNumeric(
-			(
-				getFncValue(
-					skin.formulaTokens,
-					"COST",
-					skin.isPvp ? skin.variantPrefix : undefined,
-				) || ""
-			)
-				.split(";")
-				[level]?.trim() || "0",
-		);
-		return Number.isNaN(num) ? 0 : num;
-	}
-
-	let costRows = $derived.by((): CostRow[] => {
-		towerStore.refreshTrigger;
-		if (!hasFncCost || !skinData?.formulaTokens) return [];
-
-		const levels = skinData.levels?.levels ?? [];
-		const upgrades = skinData.upgrades ?? [];
-		const rows: CostRow[] = [];
-
-		for (let i = 0; i < levels.length; i++) {
-			const label =
-				i === 0
-					? "Base"
-					: String(
-							upgrades[i - 1]?.upgradeData?.Level != null
-								? upgrades[i - 1].upgradeData.Level
-								: i,
-						);
-			rows.push({ level: i, label, cost: costAt(skinData, i) });
-		}
-
-		return rows;
-	});
+	let costRows = $derived(
+		["Base", ...(skinData?.upgrades.map((u) => u.level) ?? [])].map(
+			(label, level): CostRow => ({
+				level,
+				label,
+				cost: parseNumeric(costs?.[level] ?? "") || 0,
+			}),
+		),
+	);
 
 	function updateCost(level: number, value: number) {
 		const tower = towerStore.selectedData;
-		if (!tower) return;
-		const currentSkin = tower.getSkin(towerStore.selectedSkinName);
-		if (!currentSkin) return;
-
-		for (const skin of getTargetSkins(tower, currentSkin)) {
-			const headers =
-				skin.headers.length > 0 ? skin.headers : skin.levels.attributes;
-			const totalHeader = headers.find(
-				(h) =>
-					columnKeysEqual(h, "Total Cost") || columnKeysEqual(h, "Total Price"),
-			);
-			if (totalHeader) {
-				for (let i = level; i < skin.levels.levels.length; i++) {
-					towerStore.captureBaselineCell(
-						mkCellKey(skin.name, 0, i, totalHeader),
-						skin.rawRows[i]?.[totalHeader] ??
-							skin.levels.getCell(i, totalHeader),
-					);
-				}
-			}
+		if (!tower || !skinData) return;
+		for (const skin of getTargetSkins(tower, skinData))
 			skin.setCost(level, value);
-		}
-
 		towerStore.markDirty();
 	}
 </script>
 
-{#if hasFncCost}
+{#if costs}
 	<CollapsibleSide
 		title="Costs"
 		icon={CircleDollarSign}

@@ -6,7 +6,6 @@
 	import Tip from "./smol/Tip.svelte";
 	import { tabPill } from "#lib/utils/tabPill.svelte.js";
 	import type Tower from "#lib/towerComponents/tower.js";
-	import type SkinData from "#lib/towerComponents/skinData.js";
 	import { settingsStore } from "#lib/stores/settings.svelte.js";
 	import { towerStore } from "#lib/stores/tower.svelte.js";
 	import { modifierStore } from "#lib/stores/modifier.svelte.js";
@@ -21,30 +20,20 @@
 	import { analytics } from "#lib/services/analytics.js";
 	import { toast } from "#lib/toast.js";
 	import { isCustomTower } from "#lib/towerComponents/customTowers.js";
-	import { hasSeDiff, mkCellKey } from "#lib/neowtext/directives.js";
-	import {
-		applyRefSuffixEdit,
-		isCellFormulaSource,
-	} from "#lib/utils/format.js";
-	import {
-		changedValues,
-		collectCompareValues,
-		getTargetSkins,
-	} from "#lib/utils/towah.js";
+	import { hasSeDiff } from "#lib/neowtext/directives.js";
+	import { changedValues, collectCompareValues } from "#lib/utils/towah.js";
 	import {
 		getCostKeys,
-		getCostValue,
 		getEffectiveCostKey,
 	} from "#lib/neowtext/functions/index.js";
-	import { cftFromRows, rewriteCell } from "#lib/neowtext/tableCell.js";
-	import { applyCellWrap, resolveEditHold } from "#lib/cellInspect.js";
+	import { editedCell } from "#lib/neowtext/tableCell.js";
 	import TowerDataTable from "./table/TowerDataTable.svelte";
 	import { cellModifier } from "#lib/utils/globalModifier.js";
 	import {
-		buildActiveSkinTables,
 		collectNotes,
 		shownCells,
 		shownPage,
+		skinTables,
 		tableRows,
 		towerPage,
 		type TableConfig,
@@ -65,10 +54,7 @@
 	const selectedSkinName = $derived(towerStore.selectedSkinName);
 	const edit = $derived(cellModifier(modifierStore.entries));
 
-	const activeSkinData = $derived.by(() => {
-		towerStore.refreshTrigger;
-		return buildActiveSkinTables(tower, selectedSkinName);
-	});
+	const skin = $derived(tower?.getSkin(selectedSkinName));
 	const shown = $derived.by(() => {
 		towerStore.refreshTrigger;
 		return shownPage(tower!, edit);
@@ -78,24 +64,23 @@
 		return towerPage(tower!);
 	});
 	const tables = $derived(
-		(activeSkinData?.orderedTables ?? []).map((config) => ({
-			config,
-			table: shown.tables[config.index],
-			cells: shownCells(
-				config,
-				shown.tables[config.index],
-				settingsStore.rofBug,
-				edit,
-			),
-			compareRows: tableRows(config.headers, plain.tables[config.index].rows),
-		})),
+		skin
+			? skinTables(skin).map((config) => {
+					const { headers, index } = config.table;
+					const table = shown.tables[index];
+					return {
+						config,
+						table,
+						cells: shownCells(config, table, settingsStore.rofBug, edit),
+						compareRows: tableRows(headers, plain.tables[index].rows),
+					};
+				})
+			: [],
 	);
 	const notes = $derived(collectNotes(tables, shown));
 	const changed = $derived.by(() => {
 		towerStore.refreshTrigger;
-		return tower
-			? changedValues(towerStore.baseline, collectCompareValues(tower))
-			: {};
+		return changedValues(towerStore.baseline, collectCompareValues(tower!));
 	});
 
 	let showDiff = $state(settingsStore.seeValueDifference);
@@ -114,295 +99,50 @@
 		if (publishShareId) publishOpen = true;
 	}
 
-	function parseEditValue(value: string): string | number | boolean {
-		if (value === "true") return true;
-		if (value === "false") return false;
-		return value.trim() !== "" && !isNaN(Number(value)) ? Number(value) : value;
-	}
-
-	function restoreClearedWrap() {
-		return settingsStore.clearOnEdit && settingsStore.restoreRefOnClearEdit;
-	}
-
-	function commitHold(
-		wrapCells: Record<string, string>[] | undefined,
-		moneyCells: string[][] | undefined,
+	function writeCell(
+		{ table }: TableConfig,
 		rowIdx: number,
 		header: string,
 		text: string,
 	) {
-		const prev = wrapCells?.[rowIdx]?.[header];
-		const { wrap, inner } = resolveEditHold(text, prev, restoreClearedWrap());
-		if (wrapCells) applyCellWrap(wrapCells, moneyCells, rowIdx, header, wrap);
-		return inner;
-	}
-
-	function updateStatForSkin(
-		skinData: SkinData,
-		levelIndex: number,
-		attribute: string,
-		value: string,
-	) {
 		if (disabled) return;
-		const inner = commitHold(
-			skinData.wrapCells,
-			skinData.moneyCells,
-			levelIndex,
-			attribute,
-			value,
-		);
-		const parsedValue = parseEditValue(inner);
-		if (settingsStore.debugMode) {
-			console.log(
-				`[TowerEditor] updateStat: Level ${levelIndex}, ${attribute} = ${parsedValue}`,
-			);
-		}
-		skinData.set(levelIndex, attribute, parsedValue);
+		table.rows[rowIdx][header] = text.trim();
 		towerStore.markDirty();
-	}
-
-	function updateRowStat(
-		skinData: SkinData,
-		extraTableIndex: number,
-		rowIdx: number,
-		header: string,
-		value: string,
-	) {
-		if (disabled) return;
-		const extraTable = skinData.extraTables?.[extraTableIndex];
-		const row = extraTable?.rows?.[rowIdx];
-		if (!row) return;
-		extraTable.wrapCells ??= [];
-		extraTable.moneyCells ??= [];
-
-		const inner = commitHold(
-			extraTable.wrapCells,
-			extraTable.moneyCells,
-			rowIdx,
-			header,
-			value,
-		);
-		const parsedValue = parseEditValue(inner);
-		let stored: string | number | boolean = parsedValue;
-		const rowKey = String(rowIdx);
-		extraTable.cellFormulaTokens ??= {};
-		extraTable.cellFormulaTokens[rowKey] ??= {};
-		if (typeof parsedValue !== "boolean") {
-			const applied = applyRefSuffixEdit(
-				extraTable.cellFormulaTokens[rowKey][header],
-				row[header],
-				parsedValue,
-				skinData.formulaTokens,
-				!settingsStore.clearOnEdit || settingsStore.restoreRefOnClearEdit,
-			);
-			if (applied) {
-				extraTable.cellFormulaTokens[rowKey][header] = applied.formula;
-				stored = applied.head;
-			} else if (isCellFormulaSource(parsedValue)) {
-				extraTable.cellFormulaTokens[rowKey][header] = parsedValue;
-			} else {
-				delete extraTable.cellFormulaTokens[rowKey][header];
-			}
-		}
-
-		row[header] = stored as string | number;
-		if (extraTable.wikiCells?.[rowIdx])
-			delete extraTable.wikiCells[rowIdx][header];
-
-		const level = skinData.upgradeLevelForExtraTableCell(
-			extraTableIndex,
-			rowIdx,
-		);
-		if (level != null) {
-			const upgradeStats = skinData.data?.Upgrades?.[level - 1]?.Stats;
-			if (upgradeStats && typeof upgradeStats === "object")
-				upgradeStats[header] = stored;
-			skinData.set(level, header, stored);
-		} else {
-			skinData.refreshDerivedData();
-		}
-
-		towerStore.markDirty();
-	}
-
-	function captureBaselineIfMissing(
-		config: TableConfig,
-		rowIdx: number,
-		header: string,
-	) {
-		const key = mkCellKey(config.skinName, config.tableIdx, rowIdx, header);
-		if (key in towerStore.baseline) return;
-		const row = tables.find((t) => t.config === config)?.compareRows[rowIdx];
-		if (row)
-			towerStore.captureBaselineCell(
-				key,
-				header === "Level" ? rowIdx : row[header],
-			);
-	}
-
-	function applyVarWrite(apply: (skin: SkinData) => void) {
-		const skin = activeSkinData?.skin;
-		if (!tower || disabled || !skin) return;
-		for (const target of getTargetSkins(tower, skin)) {
-			apply(target);
-			target.refreshDerivedData();
-		}
-		towerStore.markDirty();
-	}
-
-	function writeKeyFor(skin: SkinData, key: string): string {
-		if (!skin.isPvp || !getCostKeys(skin.variantPrefix).includes(key))
-			return key;
-		return getEffectiveCostKey(skin.formulaTokens, skin.variantPrefix);
-	}
-
-	function writeVar(key: string, value: string) {
-		const v = value.trim();
-		if (!v) return;
-		applyVarWrite((skin) => {
-			const writeKey = writeKeyFor(skin, key);
-			skin.formulaTokens[writeKey] = v;
-			if (skin.data?.FormulaTokens) skin.data.FormulaTokens[writeKey] = v;
-		});
-	}
-
-	function flagLists(skin: SkinData, config: TableConfig) {
-		const extraIdx = config.sourceExtraTableIndex ?? -1;
-		if (extraIdx >= 0) {
-			const table = skin.extraTables[extraIdx];
-			if (!table) return null;
-			table.moneyCells ??= [];
-			table.recursionCells ??= [];
-			table.recursionOnlyCells ??= [];
-			table.recursionTokens ??= [];
-			table.wrapCells ??= [];
-			table.wikiCells ??= [];
-			table.cellFormulaTokens ??= {};
-			return {
-				money: table.moneyCells,
-				recursion: table.recursionCells,
-				recursionOnly: table.recursionOnlyCells,
-				tokens: table.recursionTokens,
-				wraps: table.wrapCells,
-				wiki: table.wikiCells,
-				cft: table.cellFormulaTokens,
-				rows: table.rows,
-			};
-		}
-		skin.recursionCells ??= [];
-		skin.recursionOnlyCells ??= [];
-		skin.recursionTokens ??= [];
-		skin.wrapCells ??= [];
-		skin.wikiCells ??= [];
-		skin.cellFormulaTokens ??= {};
-		return {
-			money: skin.moneyCells,
-			recursion: skin.recursionCells,
-			recursionOnly: skin.recursionOnlyCells,
-			tokens: skin.recursionTokens,
-			wraps: skin.wrapCells,
-			wiki: skin.wikiCells,
-			cft: skin.cellFormulaTokens,
-			rows: skin.rawRows,
-		};
-	}
-
-	function writeCellHold(
-		config: TableConfig,
-		rowIdx: number,
-		header: string,
-		text: string,
-	) {
-		if (disabled || !tower) return;
-		const skin = activeSkinData?.skin;
-		if (!skin) return;
-		const extraIdx = config.sourceExtraTableIndex ?? -1;
-		const put = <T,>(dst: T[], src: T[]) => {
-			dst.length = 0;
-			dst.push(...src);
-		};
-		for (const target of getTargetSkins(tower, skin)) {
-			const lists = flagLists(target, config);
-			if (!lists) continue;
-			const parsed = rewriteCell(
-				{
-					name: extraIdx >= 0 ? config.tableName : target.tableName,
-					headers: extraIdx >= 0 ? config.headers : target.headers,
-					rawHeaders: extraIdx >= 0 ? config.rawHeaders : target.rawHeaders,
-					rows: lists.rows,
-					wrapCells: lists.wraps,
-					wikiCells: lists.wiki,
-					recursionCells: lists.recursion,
-					recursionOnlyCells: lists.recursionOnly,
-					recursionTokens: lists.tokens,
-					cellFormulaTokens: lists.cft,
-				},
-				rowIdx,
-				header,
-				text,
-				target.formulaTokens,
-			);
-			put(lists.rows, parsed.rows);
-			put(lists.wraps, parsed.wrapCells);
-			put(lists.recursion, parsed.recursionCells);
-			put(lists.recursionOnly, parsed.recursionOnlyCells);
-			put(lists.tokens, parsed.recursionTokens);
-			put(lists.money, parsed.moneyCells);
-			put(lists.wiki, parsed.wikiCells);
-			for (const k of Object.keys(lists.cft)) delete lists.cft[k];
-			Object.assign(lists.cft, cftFromRows(parsed.rows));
-			target.refreshDerivedData();
-		}
-		towerStore.markDirty();
-	}
-
-	function writeArraySlot(key: string, idx: number, value: string) {
-		const v = value.trim();
-		if (!v) return;
-		applyVarWrite((skin) => {
-			const writeKey = writeKeyFor(skin, key);
-			const parts = (
-				skin.formulaTokens[writeKey] ??
-				getCostValue(
-					skin.formulaTokens,
-					skin.isPvp ? skin.variantPrefix : undefined,
-				) ??
-				""
-			)
-				.split(";")
-				.map((p) => p.trim());
-			while (parts.length <= idx) parts.push("");
-			parts[idx] = v;
-			const next = parts.join("; ");
-			skin.formulaTokens[writeKey] = next;
-			if (skin.data?.FormulaTokens) skin.data.FormulaTokens[writeKey] = next;
-			if (!getCostKeys(skin.variantPrefix).includes(writeKey)) return;
-			const n = Number(v.replace(/,/g, ""));
-			if (!Number.isFinite(n)) return;
-			if (idx === 0) {
-				if (skin.data.Defaults) skin.data.Defaults.Price = n;
-			} else if (skin.data.Upgrades?.[idx - 1]) {
-				skin.data.Upgrades[idx - 1].Cost = n;
-			}
-		});
 	}
 
 	function commitEdit(
 		config: TableConfig,
 		rowIdx: number,
 		header: string,
-		value: string,
+		typed: string,
 	) {
-		captureBaselineIfMissing(config, rowIdx, header);
-		if (config.skinData) {
-			updateStatForSkin(config.skinData, rowIdx, header, value);
-			return;
-		}
+		const old = config.table.rows[rowIdx][header] ?? "";
+		const text = editedCell(old, typed, tower!.variables);
+		writeCell(config, rowIdx, header, text);
+	}
 
-		const skin = activeSkinData?.skin;
-		const extraTableIndex = config.sourceExtraTableIndex ?? -1;
-		if (skin && extraTableIndex >= 0)
-			updateRowStat(skin, extraTableIndex, rowIdx, header, value);
+	/** A PVP tab writes costs to its own variable */
+	function writeKey(key: string): string {
+		return skin?.isPvp && getCostKeys(skin.variantPrefix).includes(key)
+			? getEffectiveCostKey(tower!.variables, skin.variantPrefix)
+			: key;
+	}
+
+	function writeVar(key: string, value: string) {
+		const v = value.trim();
+		if (disabled || !tower || !v) return;
+		tower.setVariable(writeKey(key), v);
+		towerStore.markDirty();
+	}
+
+	function writeArraySlot(key: string, idx: number, value: string) {
+		const v = value.trim();
+		if (!tower || !v) return;
+		const list = tower.variables[writeKey(key)] ?? tower.variables[key];
+		const parts = list.split(";").map((p) => p.trim());
+		while (parts.length <= idx) parts.push("");
+		parts[idx] = v;
+		writeVar(key, parts.join("; "));
 	}
 
 	async function handleDiscard() {
@@ -586,8 +326,8 @@
 			{/if}
 
 			<Tabs.Content value={selectedSkinName}>
-				{#if activeSkinData}
-					{#each tables as { config, table, cells, compareRows }, i (`${config.skinName}:${config.tableIdx}`)}
+				{#if skin}
+					{#each tables as { config, table, cells, compareRows }, i (`${selectedSkinName}:${config.tableIdx}`)}
 						<TowerDataTable
 							{config}
 							{table}
@@ -601,7 +341,7 @@
 							commit={commitEdit}
 							{writeVar}
 							{writeArraySlot}
-							writeCell={writeCellHold}
+							{writeCell}
 						/>
 					{/each}
 				{:else}

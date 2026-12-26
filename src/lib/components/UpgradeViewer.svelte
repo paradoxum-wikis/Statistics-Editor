@@ -54,7 +54,8 @@
 		if (!tower || index < 0) return null;
 
 		const skin = tower.getSkin(towerStore.selectedSkinName);
-		const imageId = skin?.upgrades?.[index]?.upgradeData?.Image;
+		const slot = skin?.upgrades[index]?.slot ?? 0;
+		const imageId = skin?.images[slot - 1];
 		if (!imageId) return null;
 
 		return { towerName: tower.name, index, imageId };

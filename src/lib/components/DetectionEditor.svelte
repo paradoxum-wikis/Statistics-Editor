@@ -9,8 +9,6 @@
 	import CollapsibleSide from "./smol/CollapsibleSide.svelte";
 	import SubtleRow from "./smol/SubtleRow.svelte";
 	import Tip from "./smol/Tip.svelte";
-	import { columnKeysEqual } from "#lib/utils/format.js";
-	import { mkCellKey } from "#lib/neowtext/directives.js";
 	import {
 		DETECTION_TYPES,
 		type DetectionType,
@@ -41,7 +39,10 @@
 		const letters = schemaBranches(schema);
 		if (letters.length <= 1) return [{ letter: letters[0] || "N", label: "" }];
 
-		const names = (getFncValue(skinData.formulaTokens, "BRANCH") || "")
+		const names = (
+			getFncValue(skinData.tower.variables, "BRANCH", skinData.variantPrefix) ||
+			""
+		)
 			.split(";")
 			.map((s) => s.trim())
 			.filter(Boolean);
@@ -65,7 +66,7 @@
 		type: DetectionType,
 	): { value: string; label: string }[] {
 		const schema = skin.getSchema();
-		const levels = levelsOnBranch(schema, branch, skin.detectionFlags().length);
+		const levels = levelsOnBranch(schema, branch, skin.detections.length);
 
 		// none inherits base
 		let noneLabel = "∅";
@@ -102,21 +103,6 @@
 		return empty;
 	});
 
-	function captureDetectionBaselines(skin: SkinData) {
-		const headers =
-			skin.headers.length > 0 ? skin.headers : skin.levels.attributes;
-		for (const type of DETECTION_TYPES) {
-			const header = headers.find((h) => columnKeysEqual(h, type));
-			if (!header) continue;
-			for (let i = 0; i < skin.levels.levels.length; i++) {
-				towerStore.captureBaselineCell(
-					mkCellKey(skin.name, 0, i, header),
-					skin.levels.getCell(i, header),
-				);
-			}
-		}
-	}
-
 	function updateDetectionStart(
 		type: DetectionType,
 		branch: string,
@@ -129,9 +115,7 @@
 		if (!currentSkin) return;
 
 		for (const skin of getTargetSkins(tower, currentSkin)) {
-			captureDetectionBaselines(skin);
-			skin.setDetectionStart(type, branch, startLevel, false);
-			skin.createData();
+			skin.setDetectionStart(type, branch, startLevel);
 		}
 
 		towerStore.markDirty();

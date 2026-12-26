@@ -1,13 +1,11 @@
-import { formatCellHold } from "#lib/cellInspect.js";
+import { settingsStore } from "#lib/stores/settings.svelte.js";
+import { formatNumber, parseNumeric, stripRefs } from "#lib/utils/format.js";
 import {
-	isCellFormulaSource,
-	isEditableRefSuffixCell,
-	parseNumeric,
-	stripRefs,
-} from "#lib/utils/format.js";
-import { wikiTemplateKey, wikiTemplateRe } from "#lib/wikiTemplates/index.js";
-import { createVariableReplacer, parseTable, type TableData } from "./parser";
-import { serializeTable } from "./serializer";
+	formatsWikiNumber,
+	formatWikiTemplateNumber,
+	wikiTemplateKey,
+	wikiTemplateRe,
+} from "#lib/wikiTemplates/index.js";
 
 export function parseCellHold(text: string): {
 	wrap: string | null;
@@ -21,86 +19,69 @@ export function parseCellHold(text: string): {
 	return { wrap: name, inner: m[2].trim() + s.slice(m[0].length) };
 }
 
-/** True unless the text of a cell needs evaluation. A footnote does not. */
+function refSuffix(text: string, variables: Record<string, string>): string {
+	const rest = text.match(/^(?:N\/A|-?[\d.,]+)(.+)$/is)?.[1] ?? "";
+	const token = rest.match(/^\$[A-Z0-9_-]+\$/i)?.[0];
+	const def = token ? (variables[token] ?? "") : rest;
+	const isRef = /^<ref\b/i.test(def) && !(token && stripRefs(def).trim());
+	return isRef ? rest : "";
+}
+
+/** A footnote does not make a cell a formula */
 export function isLiteralCell(
 	text: string,
 	variables: Record<string, string>,
 ): boolean {
 	const { inner } = parseCellHold(text);
 	return (
-		!isCellFormulaSource(inner) || isEditableRefSuffixCell(inner, variables)
+		!/\$[^$]+\$|{{#expr:/i.test(stripRefs(inner)) ||
+		refSuffix(inner, variables) !== ""
 	);
+}
+
+/** A cell with only `$FNC-RECURSION$` copies the row above */
+export function cellSource(
+	rows: Record<string, string>[],
+	rowIdx: number,
+	header: string,
+	variables: Record<string, string>,
+): string {
+	for (let i = rowIdx; i >= 0; i--) {
+		const text = rows[i][header] ?? "";
+		const own = text.replace(/\$[^$\s]+\$/g, (token) =>
+			(variables[token] ?? token) === "$FNC-RECURSION$" ? "" : token,
+		);
+		if (own === text && i < rowIdx) return "";
+		if (own === text || own.trim()) return parseCellHold(own).inner;
+	}
+	return "";
+}
+
+export function editedCell(
+	old: string,
+	typed: string,
+	variables: Record<string, string>,
+): string {
+	const { clearOnEdit, restoreRefOnClearEdit, fullPrecision } = settingsStore;
+	const was = parseCellHold(old);
+	let { wrap, inner } = parseCellHold(typed);
+	const n = inner === "" ? NaN : Number(inner);
+	if (clearOnEdit && restoreRefOnClearEdit) wrap ??= was.wrap;
+
+	const note =
+		(!clearOnEdit || restoreRefOnClearEdit) && !refSuffix(inner, variables)
+			? refSuffix(was.inner, variables)
+			: "";
+	if (note) inner = (Number.isNaN(n) ? inner : formatNumber(n)) + note;
+	else if (!Number.isNaN(n))
+		inner = formatsWikiNumber(wrap)
+			? formatWikiTemplateNumber(n, fullPrecision)
+			: String(n);
+	return wrap ? `{{${wrap}|${inner}}}` : inner;
 }
 
 export function cellValue(text: string): string | number {
 	const { inner } = parseCellHold(text);
 	const n = parseNumeric(stripRefs(inner));
 	return Number.isNaN(n) ? inner : n;
-}
-
-export type TableEvalState = {
-	name: string;
-	headers: string[];
-	rawHeaders?: string[];
-	rows: Record<string, string | number>[];
-	wrapCells: Record<string, string>[];
-	wikiCells?: Record<string, string>[];
-	recursionCells: string[][];
-	recursionOnlyCells: string[][];
-	recursionTokens: Record<string, string>[];
-	cellFormulaTokens: Record<string, Record<string, string>>;
-};
-
-export function cftFromRows(
-	rows: Record<string, string | number>[],
-): Record<string, Record<string, string>> {
-	const cft: Record<string, Record<string, string>> = {};
-	for (let i = 0; i < rows.length; i++) {
-		const rec: Record<string, string> = {};
-		for (const [k, v] of Object.entries(rows[i])) {
-			if (isCellFormulaSource(v)) rec[k] = v;
-		}
-		if (Object.keys(rec).length) cft[String(i)] = rec;
-	}
-	return cft;
-}
-
-export function rewriteCell(
-	state: TableEvalState,
-	rowIdx: number,
-	header: string,
-	text: string,
-	tokens: Record<string, string>,
-): Omit<TableData, "index"> {
-	const sources = state.rows.map((row, i) => {
-		const out: Record<string, string | number> = {
-			...row,
-			...(state.cellFormulaTokens[String(i)] ?? {}),
-		};
-		for (const h of state.headers) {
-			if (h === "Level") continue;
-			out[h] =
-				state.wikiCells?.[i]?.[h] ??
-				formatCellHold(
-					out[h],
-					state.wrapCells[i]?.[h] ?? null,
-					state.recursionCells[i]?.includes(h) === true,
-					state.recursionOnlyCells[i]?.includes(h) === true,
-					state.recursionTokens[i]?.[h] ?? "",
-				);
-		}
-		return out;
-	});
-	sources[rowIdx][header] = text;
-	const parsed = parseTable(
-		serializeTable({
-			Headers: state.headers,
-			RawHeaders: state.rawHeaders,
-			RawRows: sources,
-			Name: state.name,
-		}),
-		createVariableReplacer(tokens),
-	);
-	if (!parsed) throw new Error("rewriteCell: parseTable failed");
-	return parsed;
 }

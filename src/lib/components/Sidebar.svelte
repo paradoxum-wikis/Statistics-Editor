@@ -8,12 +8,8 @@
 	import Separator from "./smol/Separator.svelte";
 	import { towerStore } from "#lib/stores/tower.svelte.js";
 	import { settingsStore } from "#lib/stores/settings.svelte.js";
-	import {
-		applyRofBug,
-		getRofBugVer,
-		isCellFormulaSource,
-		toNumericValue,
-	} from "#lib/utils/format.js";
+	import { isLiteralCell } from "#lib/neowtext/tableCell.js";
+	import { tableRows, towerPage, type TableRow } from "#lib/towerTable.js";
 	import { schemaIndexToLevel } from "#lib/neowtext/functions/schema.js";
 	import { untrack } from "svelte";
 	import type SkinData from "#lib/towerComponents/skinData.js";
@@ -44,7 +40,7 @@
 		return towerStore.selectedData?.getSkin(towerStore.selectedSkinName);
 	});
 
-	let numUpgrades = $derived(currentSkin?.upgrades?.length ?? 0);
+	let numUpgrades = $derived(currentSkin?.upgrades.length ?? 0);
 
 	$effect(() => {
 		const n = numUpgrades;
@@ -59,30 +55,20 @@
 
 	let upgradeNames = $derived.by(() => {
 		towerStore.refreshTrigger;
-		if (!currentSkin?.upgrades) return {};
-		const names: { [key: number]: string } = {};
-		currentSkin.upgrades.forEach((upgrade: any, index: number) => {
-			if (upgrade.upgradeData?.Title) {
-				names[index] = upgrade.upgradeData.Title;
-			}
-		});
-		return names;
-	});
-
-	let upgradeLevels = $derived.by(() => {
-		towerStore.refreshTrigger;
-		if (!currentSkin?.upgrades) return [];
-		return currentSkin.upgrades.map((upgrade: any, index: number) =>
-			upgrade.upgradeData?.Level != null
-				? String(upgrade.upgradeData.Level)
-				: String(index + 1),
+		return (
+			currentSkin?.upgrades.map(({ slot }) => currentSkin.titles[slot - 1]) ??
+			[]
 		);
 	});
+
+	let upgradeLevels = $derived(
+		currentSkin?.upgrades.map(({ level }) => level) ?? [],
+	);
 
 	// split paths has group flat upgrade indices by schema branch with trunk first
 	let upgradeGroups = $derived.by(() => {
 		towerStore.refreshTrigger;
-		if (!currentSkin?.upgrades) return [];
+		if (!currentSkin) return [];
 		const schema = currentSkin.getSchema();
 		const groups: { branch: string; indices: number[] }[] = [];
 		for (let i = 0; i < currentSkin.upgrades.length; i++) {
@@ -119,25 +105,32 @@
 		STATS_BY_ICON.flatMap(([icon, stats]) => stats.map((s) => [s, icon])),
 	);
 
-	function normalizeForCompare(v: unknown): string {
-		if (v === undefined || v === null) return "";
+	const FIRST_STATS = ["Damage", "Cooldown", "Range"];
+	const NO_SUMMARY = new Set([
+		"",
+		"Level",
+		"Cost",
+		"Price",
+		"Extras",
+		"Detections",
+		"Hidden",
+		"Flying",
+		"Lead",
+	]);
+
+	function normalizeForCompare(v: string | number | undefined): string {
+		if (v === undefined) return "";
 		if (typeof v === "number") {
 			if (!Number.isFinite(v)) return String(v);
 			return String(Number(v.toFixed(8)));
 		}
-		if (typeof v === "boolean") return v ? "true" : "false";
-		if (typeof v === "string") return v.trim();
-		return JSON.stringify(v);
+		return v.trim();
 	}
 
 	function buildUpgradeSummariesForeskin(skin: SkinData): {
 		[key: number]: SummaryLine[];
 	} {
 		const result: { [key: number]: SummaryLine[] } = {};
-		if (!skin?.levels?.levels) return result;
-
-		const excludedSummaryStats = new Set(["Level", "Cost"]);
-
 		const parseLevelLabel = (
 			value: unknown,
 		): { numeric: number | null; suffix: string } => {
@@ -150,10 +143,7 @@
 			};
 		};
 
-		const upgradeLevelLabels: string[] = (skin.upgrades ?? []).map(
-			(upgrade: any, index: number) =>
-				String(upgrade?.upgradeData?.Level ?? index + 1),
-		);
+		const upgradeLevelLabels = skin.upgrades.map(({ level }) => level);
 
 		function resolveFromLevel(upgradeIndex: number): number {
 			const current = parseLevelLabel(upgradeLevelLabels[upgradeIndex]);
@@ -190,15 +180,25 @@
 			return parentUpgradeIndex === -1 ? 0 : parentUpgradeIndex + 1;
 		}
 
-		const rofInfo = getRofBugVer(skin?.formulaTokens);
-		const rofCols = new Set(rofInfo.cols);
+		const page = towerPage(skin.tower);
+		const tables = skin.tables.map(({ index, headers }) => {
+			const { rows, rof } = page.tables[index];
+			return tableRows(headers, (settingsStore.rofBug && rof) || rows);
+		});
+		const levels = [skin.base, ...skin.upgrades];
+		const rowAt = (i: number): TableRow => {
+			const at = levels[i];
+			return at ? tables[at.tableIdx][at.rowIdx] : {};
+		};
 
-		const formulaStats: Record<string, true> = {};
-		for (const rec of Object.values(skin.cellFormulaTokens)) {
-			for (const [k, v] of Object.entries(rec)) {
-				if (isCellFormulaSource(v)) formulaStats[k] = true;
-			}
-		}
+		const [main] = skin.tables;
+		const formulas = new Set(
+			main.headers.filter((h) =>
+				main.rows.some(
+					(row) => !isLiteralCell(row[h] ?? "", skin.tower.variables),
+				),
+			),
+		);
 
 		for (
 			let upgradeIndex = 0;
@@ -207,63 +207,32 @@
 		) {
 			const toLevel = upgradeIndex + 1;
 			const fromLevel = resolveFromLevel(upgradeIndex);
+			const fromRow = rowAt(fromLevel);
+			const toRow = rowAt(toLevel);
 
 			const lines: SummaryLine[] = [];
 
-			// own keys only
-			// as the global union / getCell carry-forward leaks other branches
-			const ownAttributes = Object.keys(
-				skin.upgrades?.[upgradeIndex]?.attributes ?? {},
-			);
-
-			for (const stat of ownAttributes) {
-				if (["Hidden", "Flying", "Lead"].includes(stat)) continue;
-				if (excludedSummaryStats.has(stat)) continue;
-				if (formulaStats[stat]) continue;
-
-				const fromVal = skin.levels.getCell(fromLevel, stat);
-				const toVal = skin.levels.getCell(toLevel, stat);
-
-				let cmpFrom: unknown = fromVal;
-				let cmpTo: unknown = toVal;
-				let displayFrom: unknown = fromVal;
-				let displayTo: unknown = toVal;
-
-				if (settingsStore.rofBug && rofCols.has(stat)) {
-					const fnum = toNumericValue(fromVal);
-					const tnum = toNumericValue(toVal);
-					if (fnum !== null) {
-						const adj = applyRofBug(fnum, rofInfo.type);
-						cmpFrom = adj;
-						displayFrom = adj;
-					}
-
-					if (tnum !== null) {
-						const adj = applyRofBug(tnum, rofInfo.type);
-						cmpTo = adj;
-						displayTo = adj;
-					}
-				}
-
-				const fromNorm = normalizeForCompare(cmpFrom);
-				const toNorm = normalizeForCompare(cmpTo);
-
-				if (fromNorm === toNorm) continue;
-				if (!toNorm && !fromNorm) continue;
-
+			for (const stat of new Set([...FIRST_STATS, ...Object.keys(toRow)])) {
+				const from = fromRow[stat];
+				const to = toRow[stat];
+				if (to === undefined || formulas.has(stat) || NO_SUMMARY.has(stat))
+					continue;
+				if (normalizeForCompare(from) === normalizeForCompare(to)) continue;
 				lines.push({
 					kind: "change",
 					stat,
-					from: displayFrom as string | number | null,
-					to: displayTo as string | number | null,
+					from,
+					to,
 					icon: ICON_BY_STAT[stat],
 				});
 			}
 
-			for (const detection of ["Hidden", "Flying", "Lead"]) {
-				const fromDet = !!skin.levels.getCell(fromLevel, detection);
-				const toDet = !!skin.levels.getCell(toLevel, detection);
-				if (!fromDet && toDet) {
+			for (const detection of ["Hidden", "Flying", "Lead"] as const) {
+				const has = (i: number) => {
+					const at = levels[i];
+					return at && skin.detections[at.slot]?.[detection];
+				};
+				if (!has(fromLevel) && has(toLevel)) {
 					lines.push({
 						kind: "grant",
 						stat: detection,

@@ -1,519 +1,124 @@
-import Tower from "./tower";
-import Defaults from "./defaults";
-import Upgrade from "./upgrade";
-import Levels from "./levels";
-import Locator from "./locator";
+import type Tower from "./tower";
+import type { TableData } from "#lib/neowtext/parser.js";
+import { normalizeColumnKey } from "#lib/utils/format.js";
 import {
-	getDefaultFncKey,
-	getEffectiveFncKey,
-	getFncValue,
-	resolveToken,
-	type TableCache,
-	DETECTION_TYPES,
+	buildBranchMap,
 	type DetectionFlags,
 	type DetectionType,
 	effectiveDetectionStart,
 	extractDetectionGains,
-	flagsFromSkinJson,
 	gainsToDetectArray,
+	getDefaultFncKey,
+	getEffectiveFncKey,
+	getFncValue,
+	getSchemaIndex,
 	parseDetectionArray,
 	parseSchema,
 	rowLevel,
 	schemaBranches,
 	serializeDetectionFlags,
-	upgradeSlot,
 } from "#lib/neowtext/functions/index.js";
-import {
-	buildNamedTableCache,
-	parseIndexOverrides,
-} from "#lib/neowtext/tableCache.js";
-import type { TableData } from "#lib/neowtext/parser.js";
-import { settingsStore } from "#lib/stores/settings.svelte.js";
-import {
-	applyRefSuffixEdit,
-	isCellFormulaSource,
-	putColumn,
-} from "#lib/utils/format.js";
 
-type FormulaToken = string; // e.g. "$DPS$", "$DPS2$"
-type FormulaTokenMap = Record<string, string>; // token -> expression
-type CellFormulaTokenMap = Record<string, Record<string, FormulaToken>>; // level -> column -> token
+export type LevelRow = {
+	level: string;
+	slot: number;
+	tableIdx: number;
+	rowIdx: number;
+};
 
 class SkinData {
-	tower: Tower;
-	name: string;
-	data: any;
-	locator!: Locator;
-	defaults!: Defaults;
-	upgrades!: Upgrade[];
-	levels!: Levels;
-	headers: string[] = [];
-	rawHeaders: string[] = [];
-	tableIndex: number;
-	tableName: string = "";
-	rawRows: any[] = [];
-	isPvp: boolean = false;
-	moneyCells: string[][] = [];
-	recursionCells: string[][] = [];
-	recursionOnlyCells: string[][] = [];
-	recursionTokens: Record<string, string>[] = [];
-	wrapCells: Record<string, string>[] = [];
-	wikiCells: Record<string, string>[] = [];
-	extraTables: TableData[] = [];
-	tableCache: TableCache = {};
-	primaryTableIndex: number = 0;
-	variantPrefix: string = "";
+	isPvp: boolean;
+	variantPrefix: string;
+	/** The Level table comes first since @se-diff keys count from it */
+	tables: TableData[];
+	base?: LevelRow;
+	upgrades: LevelRow[] = [];
+	/** The base has no slot so upgrade 1 comes first */
+	titles: string[];
+	images: string[];
+	detections: DetectionFlags[];
+	detectionText: string;
 
-	/**
-	 * Detection types that have PVP specific variables in the source.
-	 * For types that are not in this set, PVP is inherited from regular vars.
-	 * When a detection is edited on a PVP skin, the type gets added here so
-	 * the patcher knows to write `$PVP-` prefixed variables for it. (awesome i know)
-	 */
-	pvpOwnedDetectionTypes: Set<string> = new Set();
-
-	/**
-	 * Token -> formula expression.
-	 * Example: { "$DPS$": "...", "$DPS2$": "..." }
-	 */
-	formulaTokens: FormulaTokenMap = {};
-
-	/**
-	 * Level -> column -> token.
-	 * Example: { "4": { "DPS": "$DPS2$" } }
-	 */
-	cellFormulaTokens: CellFormulaTokenMap = {};
-
-	constructor(tower: Tower, name: string, data: any) {
-		this.tower = tower;
-		this.name = name;
-		this.data = data;
-		this.isPvp = data?.IsPvp ?? false;
-
-		if (
-			data?.PvpOwnedDetectionTypes &&
-			Array.isArray(data.PvpOwnedDetectionTypes)
-		) {
-			this.pvpOwnedDetectionTypes = new Set(data.PvpOwnedDetectionTypes);
-		}
-
-		if (!data || typeof data !== "object") {
-			console.error(
-				`Invalid skin data structure for ${tower.name}.${name}:`,
-				data,
-			);
-			this.data = {
-				Defaults: {},
-				Upgrades: [],
-			};
-		}
-
-		// unwrap inconsistent JSON structures
-		while (
-			Object.keys(this.data).length === 1 &&
-			!this.data.Defaults &&
-			!this.data.Upgrades
-		) {
-			this.data = this.data[Object.keys(this.data)[0]];
-		}
-
-		if (!this.data.Defaults) {
-			this.data.Defaults = {};
-		}
-		if (!this.data.Upgrades || !Array.isArray(this.data.Upgrades)) {
-			this.data.Upgrades = [];
-		}
-
-		this.tableIndex = this.data.TableIndex;
-		if (this.data.TableName) {
-			this.tableName = this.data.TableName;
-		}
-		if (this.data.Headers) {
-			this.headers = this.data.Headers;
-		}
-		if (this.data.RawHeaders) {
-			this.rawHeaders = this.data.RawHeaders;
-		}
-		if (this.data.RawRows) {
-			this.rawRows = this.data.RawRows;
-		}
-
-		if (
-			this.data.FormulaTokens &&
-			typeof this.data.FormulaTokens === "object"
-		) {
-			this.formulaTokens = this.data.FormulaTokens as FormulaTokenMap;
-		}
-
-		if (
-			this.data.CellFormulaTokens &&
-			typeof this.data.CellFormulaTokens === "object"
-		) {
-			this.cellFormulaTokens = this.data
-				.CellFormulaTokens as CellFormulaTokenMap;
-		}
-
-		if (this.data.MoneyCells && Array.isArray(this.data.MoneyCells)) {
-			this.moneyCells = this.data.MoneyCells;
-		}
-
-		if (this.data.RecursionCells && Array.isArray(this.data.RecursionCells)) {
-			this.recursionCells = this.data.RecursionCells;
-		}
-
-		if (
-			this.data.RecursionOnlyCells &&
-			Array.isArray(this.data.RecursionOnlyCells)
-		) {
-			this.recursionOnlyCells = this.data.RecursionOnlyCells;
-		}
-
-		if (this.data.RecursionTokens && Array.isArray(this.data.RecursionTokens)) {
-			this.recursionTokens = this.data.RecursionTokens;
-		}
-
-		if (this.data.WrapCells && Array.isArray(this.data.WrapCells)) {
-			this.wrapCells = this.data.WrapCells;
-		}
-
-		if (this.data.WikiCells && Array.isArray(this.data.WikiCells)) {
-			this.wikiCells = this.data.WikiCells;
-		}
-
-		if (this.data.ExtraTables && Array.isArray(this.data.ExtraTables)) {
-			this.extraTables = this.data.ExtraTables;
-		}
-
-		if (this.data.TableCache) {
-			this.tableCache = this.data.TableCache;
-		}
-
-		if (Number.isFinite(this.data.PrimaryTableIndex)) {
-			this.primaryTableIndex = Number(this.data.PrimaryTableIndex);
-		}
-
-		if (typeof this.data.VariantPrefix === "string") {
-			this.variantPrefix = this.data.VariantPrefix;
-		}
-
-		this.createData();
-	}
-
-	private setDerivedValueAtLevel(
-		level: number,
-		column: string,
-		value: number | string,
+	constructor(
+		public tower: Tower,
+		public name: string,
+		tables: TableData[],
 	) {
-		if (level === 0) {
-			if (this.data?.Defaults) this.data.Defaults[column] = value;
-		} else {
-			const upgrade = this.data?.Upgrades?.[level - 1];
-			if (upgrade?.Stats) upgrade.Stats[column] = value;
-		}
-	}
+		this.isPvp = /pvp/i.test(name);
+		this.variantPrefix = name.replace(/[^a-zA-Z0-9]+/g, "");
 
-	private rebuildTableCache(): void {
-		const indexOverrides = parseIndexOverrides(
-			getFncValue(this.formulaTokens, "INDEX"),
+		const main = tables.find((t) => t.headers.includes("Level")) ?? tables[0];
+		this.tables = [main, ...tables.filter((t) => t !== main)];
+
+		const schema = this.getSchema();
+		const branches = buildBranchMap(tower.variables, this.variantPrefix);
+		for (const [tableIdx, table] of this.tables.entries()) {
+			const branch = tableIdx ? branches[normalizeColumnKey(table.name)] : "";
+			if (branch === undefined) continue;
+			table.branchSuffix = branch;
+
+			for (const [rowIdx, row] of table.rows.entries()) {
+				const level = rowLevel(row);
+				if (branch && !(level > 0)) continue;
+				const at = {
+					level: `${row.Level ?? rowIdx}${branch}`,
+					slot: Number.isNaN(level)
+						? -1
+						: getSchemaIndex(schema, level, branch),
+					tableIdx,
+					rowIdx,
+				};
+				if (level === 0) this.base = at;
+				else this.upgrades.push(at);
+			}
+		}
+
+		this.titles = this.#list("UPGRADE");
+		this.images = this.#list("UPGRADEICON");
+		const detections = this.#list("DETECTION");
+		this.detections = parseDetectionArray(
+			detections,
+			schema,
+			schema?.length ?? 1 + Math.max(0, ...this.upgrades.map((u) => u.slot)),
 		);
-		const skins = Object.values(this.tower.skins);
-		const base = skins[0] !== this ? skins[0] : undefined;
-		// untitled later tabs answer to the first tab's title at the same slot
-		this.tableCache = buildNamedTableCache(
-			[
-				{
-					name: this.tableName || (base && base.tableName) || "",
-					headers: this.headers,
-					rows: this.rawRows,
-					cellFormulaTokens: this.cellFormulaTokens,
-				},
-				...this.extraTables.map((table, i) => ({
-					name: table.name || (base && base.extraTables[i].name) || "",
-					headers: table.headers,
-					rows: table.rows,
-					cellFormulaTokens: table.cellFormulaTokens,
-				})),
-			],
-			indexOverrides,
+		this.detectionText =
+			tower.variables[getDefaultFncKey("DETECTION", this.variantPrefix)] ??
+			detections.join("; ");
+	}
+
+	#list(suffix: string): string[] {
+		const [own, shared] = [this.variantPrefix, undefined].map((prefix) =>
+			(getFncValue(this.tower.variables, suffix, prefix) || "")
+				.split(";")
+				.map((part) => part.trim()),
+		);
+		return Array.from(
+			{ length: Math.max(own.length, shared.length) },
+			(_, i) => own[i] || shared[i] || "",
 		);
 	}
 
-	refreshDerivedData(): void {
-		if (settingsStore.debugMode) {
-			console.log(
-				`[SkinData] refreshDerivedData start (skin=${this.name}, table=${this.tableName}, rawRows=${this.rawRows?.length ?? 0})`,
-			);
-			console.log("[SkinData] tableCache keys:", Object.keys(this.tableCache));
-		}
-
-		this.rebuildTableCache();
-		this.recomputeCalculatedColumns();
-		this.createData();
-
-		if (settingsStore.debugMode) {
-			console.log(
-				`[SkinData] refreshDerivedData end (skin=${this.name}, levels=${this.levels?.levels?.length ?? 0})`,
-			);
-		}
-	}
-
-	/**
-	 * Recompute calculated columns (like DPS) for the current skin using:
-	 * - `formulaTokens` (token -> expression)
-	 * - `cellFormulaTokens` (level -> column -> token)
-	 *
-	 * This updates:
-	 * - `this.rawRows` (so persistence keeps numeric recomputed results)
-	 * - `this.data.Defaults` / `this.data.Upgrades[*].Stats` to match recomputed values
-	 */
-	recomputeCalculatedColumns(onlyLevel?: number): void {
-		if (settingsStore.debugMode) {
-			console.log(
-				`[SkinData] recomputeCalculatedColumns start (skin=${this.name}, onlyLevel=${onlyLevel ?? "all"})`,
-			);
-		}
-
-		if (this.extraTables && this.extraTables.length > 0) {
-			let extraTablesChanged = false;
-
-			for (const table of this.extraTables) {
-				if (!table.cellFormulaTokens) continue;
-
-				for (let level = 0; level < table.rows.length; level++) {
-					const row = table.rows[level];
-					if (!row || typeof row !== "object") continue;
-
-					const perLevel = table.cellFormulaTokens[String(level)];
-					if (!perLevel) continue;
-
-					for (let pass = 0; pass < 2; pass++) {
-						for (const [col, token] of Object.entries(perLevel)) {
-							if (!token.trim()) continue;
-							const levelVal =
-								row["Level"] !== undefined
-									? String(row["Level"]) + (table.branchSuffix || "")
-									: String(level) + (table.branchSuffix || "");
-
-							const result = resolveToken(
-								token,
-								levelVal,
-								row,
-								this.formulaTokens,
-								this.isPvp,
-								0,
-								this.tableCache,
-								false,
-								false,
-								undefined,
-								undefined,
-								this.variantPrefix,
-							);
-
-							if (result !== undefined) {
-								putColumn(row, col, result);
-								extraTablesChanged = true;
-							}
-						}
-					}
-				}
-			}
-
-			if (extraTablesChanged) {
-				this.rebuildTableCache();
-			}
-		}
-
-		if (
-			this.rawRows?.length &&
-			Object.keys(this.formulaTokens).length &&
-			Object.keys(this.cellFormulaTokens).length
-		) {
-			const start = onlyLevel ?? 0;
-			const end = onlyLevel != null ? onlyLevel + 1 : this.rawRows.length;
-
-			for (let level = start; level < end; level++) {
-				const row = this.rawRows[level];
-				if (!row || typeof row !== "object") continue;
-
-				const perLevel = this.cellFormulaTokens[String(level)];
-				if (!perLevel) continue;
-
-				for (const [col, token] of Object.entries(perLevel)) {
-					if (!token.trim()) continue;
-					const result = resolveToken(
-						token,
-						row["Level"] ?? level,
-						row,
-						this.formulaTokens,
-						this.isPvp,
-						0,
-						this.tableCache,
-						false,
-						false,
-						undefined,
-						undefined,
-						this.variantPrefix,
-					);
-
-					if (result !== undefined) {
-						putColumn(row, col, result);
-						if (typeof result === "number" && Number.isFinite(result)) {
-							this.setDerivedValueAtLevel(level, col, result);
-						} else if (typeof result === "string") {
-							this.setDerivedValueAtLevel(level, col, result);
-						}
-					}
-				}
-			}
-		}
-
-		if (settingsStore.debugMode) {
-			console.log(
-				`[SkinData] recomputeCalculatedColumns end (skin=${this.name})`,
-			);
-		}
-	}
-
-	createData() {
-		this.locator = new Locator();
-
-		this.defaults = new Defaults(this.data.Defaults, this.locator);
-
-		this.upgrades = this.data.Upgrades.map(
-			(upgrade: any) => new Upgrade(upgrade, this.locator),
-		);
-
-		this.levels = new Levels(this);
-	}
-
-	/**
-	 * Maps an extra-table cell to the 1-based level index used by {@link set}.
-	 * Primary rows (Level > 0), then `extraTables` with `branchSuffix`.
-	 */
-	upgradeLevelForExtraTableCell(
-		extraTableIndex: number,
-		rowIndex: number,
-	): number | null {
-		const table = this.extraTables[extraTableIndex];
-		if (!table?.branchSuffix) return null;
-
-		let upgradeIdx = 0;
-		for (const row of this.rawRows) {
-			if (rowLevel(row) !== 0) upgradeIdx++;
-		}
-
-		for (let t = 0; t < this.extraTables.length; t++) {
-			const ext = this.extraTables[t];
-			if (!ext.branchSuffix) continue;
-
-			if (t === extraTableIndex) {
-				for (let r = 0; r < ext.rows.length; r++) {
-					const n = Number(ext.rows[r]["Level"]);
-					if (!Number.isFinite(n) || n <= 0) continue;
-					if (r === rowIndex) return upgradeIdx + 1;
-					upgradeIdx++;
-				}
-				return null;
-			}
-
-			for (const row of ext.rows) {
-				const n = Number(row["Level"]);
-				if (Number.isFinite(n) && n > 0) upgradeIdx++;
-			}
-		}
-
-		return null;
-	}
-
-	setCost(level: number, value: number): void {
+	setCost(slot: number, value: number): void {
+		const { variables } = this.tower;
 		const prefix = this.isPvp ? this.variantPrefix : undefined;
-		const costKey = getEffectiveFncKey(this.formulaTokens, "COST", prefix);
-		const costs = (getFncValue(this.formulaTokens, "COST", prefix) || "")
+		const costs = (getFncValue(variables, "COST", prefix) || "")
 			.split(";")
-			.map((s) => s.trim());
-		costs[level] = String(value);
-
-		const newCostStr = costs.join("; ");
-		this.formulaTokens[costKey] = newCostStr;
-		if (this.data.FormulaTokens) this.data.FormulaTokens[costKey] = newCostStr;
-
-		this.recomputeCalculatedColumns();
-		if (level === 0) {
-			if (this.data.Defaults) this.data.Defaults.Price = value;
-		} else {
-			const upgrade = this.data.Upgrades?.[level - 1];
-			if (upgrade) upgrade.Cost = value;
-		}
-		this.createData();
-	}
-
-	set(level: number, attribute: string, newValue: any) {
-		const levelKey = String(level);
-		let value = newValue;
-		if (typeof newValue !== "boolean") {
-			const applied = applyRefSuffixEdit(
-				this.cellFormulaTokens[levelKey]?.[attribute],
-				this.get(level, attribute),
-				newValue,
-				this.formulaTokens,
-				!settingsStore.clearOnEdit || settingsStore.restoreRefOnClearEdit,
-			);
-			this.cellFormulaTokens[levelKey] ??= {};
-			if (this.data.CellFormulaTokens)
-				this.data.CellFormulaTokens[levelKey] ??= {};
-			if (applied) {
-				this.cellFormulaTokens[levelKey][attribute] = applied.formula;
-				if (this.data.CellFormulaTokens)
-					this.data.CellFormulaTokens[levelKey][attribute] = applied.formula;
-				value = applied.head;
-			} else if (isCellFormulaSource(newValue)) {
-				this.cellFormulaTokens[levelKey][attribute] = newValue;
-				if (this.data.CellFormulaTokens)
-					this.data.CellFormulaTokens[levelKey][attribute] = newValue;
-			} else {
-				delete this.cellFormulaTokens[levelKey][attribute];
-				if (this.data.CellFormulaTokens)
-					delete this.data.CellFormulaTokens[levelKey][attribute];
-			}
-		}
-
-		if (level === 0) {
-			this.defaults.set(attribute, value);
-		} else {
-			this.upgrades[level - 1].set(attribute, value);
-		}
-
-		if (this.rawRows?.[level] && typeof this.rawRows[level] === "object") {
-			this.rawRows[level][attribute] = value;
-		}
-		if (this.wikiCells[level]) delete this.wikiCells[level][attribute];
-		this.refreshDerivedData();
-	}
-
-	get(level: number, attribute: string) {
-		if (level === 0) {
-			return this.defaults.get(attribute);
-		} else {
-			return this.upgrades[level - 1].get(attribute);
-		}
+			.map((part) => part.trim());
+		costs[slot] = String(value);
+		this.tower.setVariable(
+			prefix
+				? getDefaultFncKey("COST", prefix)
+				: getEffectiveFncKey(variables, "COST"),
+			costs.join("; "),
+		);
 	}
 
 	getSchema(): string[] | null {
-		return parseSchema(getFncValue(this.formulaTokens, "SCHEMA"));
+		return parseSchema(getFncValue(this.tower.variables, "SCHEMA"));
 	}
 
 	getDetectionGains(): Record<string, Partial<Record<DetectionType, number>>> {
-		return extractDetectionGains(this.detectionFlags(), this.getSchema());
-	}
-
-	detectionFlags(): DetectionFlags[] {
-		return flagsFromSkinJson(
-			{
-				Defaults: this.data.Defaults,
-				Upgrades: this.data.Upgrades,
-			},
-			this.getSchema(),
-		);
+		return extractDetectionGains(this.detections, this.getSchema());
 	}
 
 	getEffectiveDetectionStart(
@@ -521,90 +126,31 @@ class SkinData {
 		branch: string,
 	): number | null {
 		return effectiveDetectionStart(
-			this.detectionFlags(),
+			this.detections,
 			this.getSchema(),
 			branch,
 			type,
 		);
 	}
 
-	private applyDetectionFlags(flags: DetectionFlags[], rebuild: boolean) {
-		const schema = this.getSchema();
-		for (const type of DETECTION_TYPES) {
-			this.defaults.setDetection(type, flags[0][type]);
-			for (const upgrade of this.upgrades) {
-				const slot = upgradeSlot(upgrade.upgradeData, schema);
-				if (slot > 0) upgrade.setDetection(type, flags[slot][type]);
-			}
-		}
-		this.syncDetectionToken();
-		if (rebuild) this.createData();
-	}
-
-	syncDetectionToken() {
-		const schema = this.getSchema();
-		const detStr = serializeDetectionFlags(this.detectionFlags(), schema);
-		const key = this.isPvp
-			? getDefaultFncKey("DETECTION", this.variantPrefix)
-			: getEffectiveFncKey(
-					this.formulaTokens,
-					"DETECTION",
-					this.variantPrefix || undefined,
-				);
-
-		this.formulaTokens[key] = detStr;
-		if (this.data.FormulaTokens) this.data.FormulaTokens[key] = detStr;
-	}
-
 	setDetectionStart(
 		type: DetectionType,
 		branch: string,
 		startLevel: number | null,
-		rebuild: boolean = true,
 	) {
 		const schema = this.getSchema();
-		const branches = schemaBranches(schema);
-		const b = branch || branches[0];
-
-		const gains = this.getDetectionGains() as Record<
-			string,
-			Partial<Record<DetectionType, number | null>>
-		>;
-		for (const br of branches) {
-			if (!gains[br]) gains[br] = {};
-		}
-		if (startLevel === null) delete gains[b][type];
-		else gains[b][type] = startLevel;
+		const gains = this.getDetectionGains();
+		const own = gains[branch || schemaBranches(schema)[0]];
+		if (startLevel === null) delete own[type];
+		else own[type] = startLevel;
 
 		// unmapped levels (like wrong letter) are dropped by parseDetectionArray
-		const flags = parseDetectionArray(
+		this.detections = parseDetectionArray(
 			gainsToDetectArray(gains, schema).split(";"),
 			schema,
-			this.detectionFlags().length,
+			this.detections.length,
 		);
-
-		if (this.isPvp) this.pvpOwnedDetectionTypes.add(type);
-		this.applyDetectionFlags(flags, rebuild);
-	}
-
-	setDetection(
-		level: number,
-		name: string,
-		value: boolean,
-		rebuild: boolean = true,
-	) {
-		if (level === 0) {
-			this.defaults.setDetection(name, value);
-		} else {
-			this.upgrades[level - 1].setDetection(name, value);
-		}
-
-		if (this.isPvp) {
-			this.pvpOwnedDetectionTypes.add(name);
-		}
-
-		this.syncDetectionToken();
-		if (rebuild) this.createData();
+		this.detectionText = serializeDetectionFlags(this.detections, schema);
 	}
 }
 export default SkinData;

@@ -1,20 +1,13 @@
-import { stripRefs, normalizeColumnKey } from "#lib/utils/columnId.js";
-import { wikiTemplateKey, wikiTemplateRe } from "#lib/wikiTemplates/index.js";
+import { normalizeColumnKey } from "#lib/utils/columnId.js";
 import { blank, stripDirectives } from "./directives";
+import { parseCellHold } from "./tableCell";
 
 export interface TableData {
 	index: number;
 	name: string;
 	headers: string[];
 	rawHeaders: string[];
-	rows: Record<string, string | number>[];
-	moneyCells: string[][];
-	recursionCells: string[][];
-	recursionOnlyCells: string[][];
-	recursionTokens: Record<string, string>[];
-	wrapCells: Record<string, string>[];
-	wikiCells: Record<string, string>[];
-	cellFormulaTokens?: Record<string, Record<string, string>>;
+	rows: Record<string, string>[];
 	branchSuffix?: string;
 }
 
@@ -262,155 +255,40 @@ export function parseTable(
 	const name = extractTableName(lines);
 	const headers: string[] = [];
 	const rawHeaders: string[] = [];
-	const rows: Record<string, string | number>[] = [];
-	const recursionState: Record<number, string> = {};
-
-	let currentRow: Record<string, string | number> = {};
+	const rows: Record<string, string>[] = [];
+	let row: Record<string, string> = {};
 	let colIdx = 0;
 
-	const moneyCells: string[][] = [];
-	let currentMoney: string[] = [];
-	const recursionCells: string[][] = [];
-	let currentRecursion: string[] = [];
-	const recursionOnlyCells: string[][] = [];
-	let currentRecursionOnly: string[] = [];
-	const recursionTokens: Record<string, string>[] = [];
-	let currentRecursionTokens: Record<string, string> = {};
-	const wrapCells: Record<string, string>[] = [];
-	let currentWrap: Record<string, string> = {};
-	const wikiCells: Record<string, string>[] = [];
-	let currentWiki: Record<string, string> = {};
-
-	const cleanCell = (val: string, header?: string): string | number => {
-		val = val.trim();
-		val = val.replace(/<br\s*\/?>/gi, "\n");
-		const templateMatch = wikiTemplateRe().exec(val);
-		if (templateMatch) {
-			const name = templateMatch[1].trim();
-			const key = wikiTemplateKey(name);
-			if (key) {
-				if (header) {
-					currentWrap[header] = name;
-					if (key === "Money") currentMoney.push(header);
-				}
-				val = templateMatch[2].trim();
-			}
-		}
-
-		if (!/\$[^$]+\$/.test(stripRefs(val).trim())) {
-			val = applyVariables(val);
-		}
-
-		const cleanVal = val.replace(/,/g, "");
-		if (!isNaN(Number(cleanVal)) && cleanVal !== "") return Number(cleanVal);
-		return val;
+	const flushRow = () => {
+		if (Object.keys(row).length > 0) rows.push(row);
+		row = {};
+		colIdx = 0;
 	};
 
-	const cleanHeader = (val: string): string => {
-		const expanded = String(cleanCell(applyVariables(val), undefined));
-		return normalizeColumnKey(expanded);
-	};
-
-	for (let i = 0; i < lines.length; i++) {
-		const line = lines[i].trim();
+	for (const rawLine of lines) {
+		const line = rawLine.trim();
 		if (line.startsWith("{|") || line.startsWith("|}")) continue;
 
 		if (line.startsWith("|-")) {
-			if (Object.keys(currentRow).length > 0) {
-				rows.push(currentRow);
-				moneyCells.push(currentMoney);
-				recursionCells.push(currentRecursion);
-				recursionOnlyCells.push(currentRecursionOnly);
-				recursionTokens.push(currentRecursionTokens);
-				wrapCells.push(currentWrap);
-				wikiCells.push(currentWiki);
-			}
-			currentRow = {};
-			currentMoney = [];
-			currentRecursion = [];
-			currentRecursionOnly = [];
-			currentRecursionTokens = {};
-			currentWrap = {};
-			currentWiki = {};
-			colIdx = 0;
-			continue;
-		}
-
-		if (line.startsWith("!")) {
+			flushRow();
+		} else if (line.startsWith("!")) {
 			if (/colspan/i.test(line)) continue;
 			for (const part of line.substring(1).split(/!!|\|\|/)) {
 				rawHeaders.push(part.trim());
-				headers.push(cleanHeader(part));
+				const { inner } = parseCellHold(applyVariables(part));
+				headers.push(normalizeColumnKey(inner.replace(/<br\s*\/?>/gi, "\n")));
 			}
-			continue;
-		}
-
-		if (line.startsWith("|")) {
-			if (line.startsWith("|-") || line.startsWith("|}")) continue;
-			for (let part of line.substring(1).split("||")) {
-				const header = headers[colIdx];
-				if (header) {
-					currentWiki[header] = part.trim();
-					let hasRecursion = false;
-					let isOnlyRecursion = false;
-					let recTok = "";
-					let cleanPart = part;
-
-					const tokens = part.match(/\$[^$\s]+\$/g) || [];
-					for (const t of tokens) {
-						if (applyVariables(t).trim() === "$FNC-RECURSION$") {
-							hasRecursion = true;
-							recTok = t;
-							if (part.trim() === t) isOnlyRecursion = true;
-							cleanPart = cleanPart.replace(t, "");
-						}
-					}
-
-					if (hasRecursion) {
-						currentRecursion.push(header);
-						currentRecursionTokens[header] = recTok;
-						if (isOnlyRecursion && recursionState[colIdx] !== undefined) {
-							currentRecursionOnly.push(header);
-							part = recursionState[colIdx];
-						} else {
-							recursionState[colIdx] = cleanPart;
-							part = cleanPart;
-						}
-					} else {
-						delete recursionState[colIdx];
-					}
-
-					currentRow[header] = cleanCell(part, header);
-				}
-				colIdx++;
+		} else if (line.startsWith("|")) {
+			for (const part of line.substring(1).split("||")) {
+				const header = headers[colIdx++];
+				if (header) row[header] = part.trim();
 			}
-			continue;
 		}
 	}
-
-	if (Object.keys(currentRow).length > 0) {
-		rows.push(currentRow);
-		moneyCells.push(currentMoney);
-		recursionCells.push(currentRecursion);
-		recursionOnlyCells.push(currentRecursionOnly);
-		recursionTokens.push(currentRecursionTokens);
-		wrapCells.push(currentWrap);
-		wikiCells.push(currentWiki);
-	}
+	flushRow();
 	if (headers.length === 0) return null;
 
-	return {
-		name,
-		headers,
-		rawHeaders,
-		rows,
-		moneyCells,
-		recursionCells,
-		recursionOnlyCells,
-		recursionTokens,
-		wrapCells,
-		wikiCells,
-	};
+	return { name, headers, rawHeaders, rows };
 }
 
 export function duplicateTableHeaders(headers: readonly string[]): string[] {

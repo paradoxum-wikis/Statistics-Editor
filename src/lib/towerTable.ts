@@ -5,14 +5,12 @@ import {
 	type EngineTable,
 } from "#lib/neowtext/engine/index.js";
 import { patchWikitext } from "#lib/neowtext/patcher.js";
-import { cellValue } from "#lib/neowtext/tableCell.js";
+import type { TableData } from "#lib/neowtext/parser.js";
+import { cellValue, isLiteralCell } from "#lib/neowtext/tableCell.js";
 import type { EditCell } from "#lib/utils/globalModifier.js";
 import { settingsStore } from "#lib/stores/settings.svelte.js";
 import {
 	formatNumber,
-	getColumn,
-	isCellFormulaSource,
-	isEditableRefSuffixCell,
 	normalizeColumnKey,
 	stripRefs,
 	toDisplayNumber,
@@ -22,34 +20,18 @@ import type Tower from "#lib/towerComponents/tower.js";
 
 export type TableRow = Record<string, string | number>;
 
-export interface TableConfig {
-	skinName: string;
-	tableIdx: number;
-	/** Position among all tables of the page */
-	index: number;
-	sourceExtraTableIndex?: number;
-	variantPrefix?: string;
-	tableName: string;
-	headers: string[];
-	rawHeaders?: string[];
-	rows: TableRow[];
-	moneyCells: string[][];
-	recursionCells?: string[][];
-	recursionOnlyCells?: string[][];
-	recursionTokens?: Record<string, string>[];
-	wrapCells?: Record<string, string>[];
-	wikiCells?: Record<string, string>[];
-	skinData: SkinData | null;
-	formulaTokens?: Record<string, string>;
-	cellFormulaTokens?: Record<string, Record<string, string>>;
-	isPvp?: boolean;
-	branchSuffix?: string;
-}
-
-export type ActiveSkinTables = {
+export type TableConfig = {
 	skin: SkinData;
-	orderedTables: TableConfig[];
+	table: TableData;
+	tableIdx: number;
 };
+
+/** New objects so that Svelte sees edited cells */
+export function skinTables(skin: SkinData): TableConfig[] {
+	return skin.tables
+		.map((table, tableIdx) => ({ skin, table, tableIdx }))
+		.sort((a, b) => a.table.index - b.table.index);
+}
 
 export type DeltaInfo = {
 	delta: number | null;
@@ -107,7 +89,7 @@ export function towerPage(
 	edit?: EditCell,
 ): EnginePage {
 	const text = stripDirectives(
-		patchWikitext(tower.sourceWikitext!, tower, edit),
+		patchWikitext(tower.sourceWikitext, tower, edit),
 	).replace(/\r\n/g, "\n");
 	const key = digits + text;
 	let page = tower.pages.get(key);
@@ -132,7 +114,7 @@ export function formulaErrors(text: string): string[] {
 
 /** `edit` changes results only here so other formulas keep reading the plain ones */
 export function shownCells(
-	config: TableConfig,
+	{ skin, table }: TableConfig,
 	{ rows, rof }: EngineTable,
 	showRof: boolean,
 	edit?: EditCell,
@@ -141,8 +123,10 @@ export function shownCells(
 	if (!edit) return cells;
 	return cells.map((row, r) =>
 		row.map((text, c) => {
-			const header = config.headers[c] ?? "";
-			return isCellEditable(config, header, r) ? text : edit(text, header);
+			const header = table.headers[c] ?? "";
+			return isLiteralCell(table.rows[r][header] ?? "", skin.tower.variables)
+				? text
+				: edit(text, header);
 		}),
 	);
 }
@@ -153,135 +137,14 @@ export function tableRows(headers: string[], cells: string[][]): TableRow[] {
 	);
 }
 
-function formulaTokens(config: TableConfig): Record<string, string> {
-	return config.skinData?.formulaTokens ?? config.formulaTokens ?? {};
-}
-
-function cellFormulaTokens(
-	config: TableConfig,
-): Record<string, Record<string, string>> | undefined {
-	return config.skinData?.cellFormulaTokens ?? config.cellFormulaTokens;
-}
-
-export function buildActiveSkinTables(
-	tower: Tower | null,
-	skinName: string,
-): ActiveSkinTables | null {
-	if (!tower) return null;
-	const skin = tower.getSkin(skinName);
-	if (!skin) return null;
-
-	const primary = buildTableConfigForSkin(tower, skinName, 0, -1);
-	if (!primary) return null;
-
-	const orderedTables = [
-		primary,
-		...(skin.extraTables?.map((_, i) =>
-			buildTableConfigForSkin(tower, skinName, i + 1, i),
-		) ?? []),
-	].filter((v): v is TableConfig => v !== null);
-
-	const primaryIdx = Number.isFinite(skin.primaryTableIndex)
-		? Math.max(0, skin.primaryTableIndex)
-		: 0;
-	if (primaryIdx > 0 && primaryIdx < orderedTables.length) {
-		const [primaryTable] = orderedTables.splice(0, 1);
-		orderedTables.splice(primaryIdx, 0, primaryTable);
-	}
-
-	return { skin, orderedTables };
-}
-
-export function buildTableConfigForSkin(
-	tower: Tower,
-	skinName: string,
-	tableIdx: number,
-	sourceExtraTableIndex: number,
-): TableConfig | null {
-	const skin = tower.getSkin(skinName);
-	if (!skin) return null;
-
-	if (tableIdx === 0) {
-		const headers =
-			skin.headers.length > 0 ? skin.headers : skin.levels.attributes;
-		const rawHeaders =
-			skin.rawHeaders?.length === headers.length ? skin.rawHeaders : headers;
-		return {
-			skinName,
-			tableIdx,
-			index: skin.tableIndex,
-			sourceExtraTableIndex: -1,
-			variantPrefix: skin.variantPrefix,
-			tableName: skin.tableName,
-			headers,
-			rawHeaders,
-			rows: skin.rawRows,
-			moneyCells: skin.moneyCells,
-			recursionCells: skin.recursionCells,
-			recursionOnlyCells: skin.recursionOnlyCells,
-			recursionTokens: skin.recursionTokens,
-			wrapCells: skin.wrapCells,
-			wikiCells: skin.wikiCells,
-			skinData: skin,
-			branchSuffix: undefined,
-		};
-	}
-
-	const extra = skin.extraTables?.[sourceExtraTableIndex];
-	if (!extra) return null;
-	return {
-		skinName,
-		tableIdx,
-		index: extra.index,
-		sourceExtraTableIndex,
-		variantPrefix: skin.variantPrefix,
-		tableName: extra.name,
-		headers: extra.headers,
-		rawHeaders: extra.rawHeaders,
-		rows: [...extra.rows],
-		moneyCells: extra.moneyCells,
-		recursionCells: extra.recursionCells,
-		recursionOnlyCells: extra.recursionOnlyCells,
-		recursionTokens: extra.recursionTokens,
-		wrapCells: extra.wrapCells,
-		wikiCells: extra.wikiCells,
-		skinData: null,
-		cellFormulaTokens: extra.cellFormulaTokens,
-		formulaTokens: skin.formulaTokens,
-		isPvp: skin.isPvp,
-		branchSuffix: extra.branchSuffix,
-	};
-}
-
-function getCellFormulaToken(
-	config: TableConfig,
-	rowIdx: number,
-	header: string,
-): string | undefined {
-	const tokens = cellFormulaTokens(config)?.[String(rowIdx)] ?? {};
-	const cellTok = getColumn(tokens, header);
-	return typeof cellTok === "string" ? cellTok : undefined;
-}
-
-export function getEditableCellRawValue(
-	config: TableConfig,
-	rowIdx: number,
-	header: string,
-): string | number | undefined {
-	const formula = getCellFormulaToken(config, rowIdx, header);
-	if (formula) return formula;
-	return config.rows[rowIdx]?.[header];
-}
-
 /**
  * Expanded formula text for a read-only cell hover tip.
  * Null if not a formula.
  */
 export function formulaSourceTip(
-	formula: string | number | undefined,
+	formula: string,
 	tokens: Record<string, string>,
 ): string | null {
-	if (typeof formula !== "string") return null;
 	let s = stripRefs(formula).trim();
 	if (!s) return null;
 	if (!/\$[^$]+\$/.test(s) && !/{{#expr:/i.test(s)) return null;
@@ -342,18 +205,6 @@ export function getDeltaForCell(
 		className: classes.text,
 		cellClass: classes.cell,
 	};
-}
-
-export function isCellEditable(
-	config: TableConfig,
-	header: string,
-	rowIdx: number,
-): boolean {
-	const formula = getCellFormulaToken(config, rowIdx, header);
-	if (typeof formula !== "string") return true;
-	const tokens = formulaTokens(config);
-	if (isEditableRefSuffixCell(formula, tokens)) return true;
-	return !isCellFormulaSource(formula);
 }
 
 type TextPart = { text: string; key?: undefined };

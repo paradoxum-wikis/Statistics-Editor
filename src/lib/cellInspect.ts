@@ -5,19 +5,15 @@ import { getCostKeys } from "#lib/neowtext/functions/keys.js";
 import {
 	buildBranchMap,
 	getSchemaIndex,
+	isNumericArrayBody,
 	parseLevelBranch,
 	parseLevelNumber,
 	parseSchema,
 	resolveBranchSpec,
 	schemaIndexToLevel,
-} from "#lib/neowtext/functions/schema.js";
-import {
-	isNumericArrayBody,
 	seriesIndicesThroughLevel,
-} from "#lib/neowtext/functions/total.js";
+} from "#lib/neowtext/functions/schema.js";
 import { normalizeColumnKey, stripRefs } from "#lib/utils/format.js";
-import { parseCellHold } from "#lib/neowtext/tableCell.js";
-import { wikiTemplateKey } from "#lib/wikiTemplates/index.js";
 
 export type CellVarKind = "array" | "scalar" | "formula" | "ref";
 
@@ -217,50 +213,6 @@ function collectVars(
 	return vars;
 }
 
-export function formatCellHold(
-	raw: string | number | undefined,
-	wrap: string | null,
-	recursion: boolean,
-	recursionOnly = false,
-	recToken = "",
-): string {
-	if (recursionOnly) return recToken;
-	let inner = raw == null ? "" : String(raw).trim();
-	if (wrap) inner = `{{${wrap}|${inner}}}`;
-	if (recursion && recToken && !inner.includes(recToken)) inner += recToken;
-	return inner;
-}
-
-export function resolveEditHold(
-	text: string,
-	prevWrap: string | null | undefined,
-	restoreWrap: boolean,
-): { wrap: string | null; inner: string } {
-	const parsed = parseCellHold(text);
-	if (parsed.wrap || !restoreWrap || !prevWrap) return parsed;
-	return { wrap: prevWrap, inner: parsed.inner };
-}
-
-export function applyCellWrap(
-	wrapCells: Record<string, string>[],
-	moneyCells: string[][] | undefined,
-	rowIdx: number,
-	header: string,
-	wrap: string | null,
-) {
-	while (wrapCells.length <= rowIdx) wrapCells.push({});
-	if (wrap) wrapCells[rowIdx][header] = wrap;
-	else delete wrapCells[rowIdx][header];
-
-	if (!moneyCells) return;
-	while (moneyCells.length <= rowIdx) moneyCells.push([]);
-	const list = moneyCells[rowIdx];
-	const i = list.indexOf(header);
-	if (wikiTemplateKey(wrap) === "Money") {
-		if (i < 0) list.push(header);
-	} else if (i >= 0) list.splice(i, 1);
-}
-
 const QUALIFIED_NAME_RE = /\b[A-Za-z][A-Za-z0-9_ ]*\.[A-Za-z0-9_ ]+/g;
 
 /**
@@ -295,14 +247,13 @@ export type InspectCtx = {
 };
 
 export function inspectCell(
-	rawValue: string | number | undefined,
+	rawValue: string,
 	tokens: Record<string, string>,
 	headers: string[],
 	levelVal: string,
 	variantPrefix?: string,
 	ctx?: InspectCtx,
 ): CellInspection | null {
-	if (typeof rawValue !== "string") return null;
 	const source = stripRefs(rawValue).trim();
 	if (!/\$[^$]+\$/.test(source) && !/{{#expr:/i.test(source)) return null;
 

@@ -1,12 +1,7 @@
 <script lang="ts">
-	import {
-		getEditableCellRawValue,
-		isCellEditable,
-		splitRefs,
-		type Note,
-		type TableConfig,
-	} from "#lib/towerTable.js";
-	import { formatCellHold, inspectCell } from "#lib/cellInspect.js";
+	import { splitRefs, type Note, type TableConfig } from "#lib/towerTable.js";
+	import { cellSource, isLiteralCell } from "#lib/neowtext/tableCell.js";
+	import { inspectCell } from "#lib/cellInspect.js";
 	import { renderCellHtml } from "#lib/neowtext/render.js";
 	import {
 		columnKeysEqual,
@@ -44,46 +39,32 @@
 		notes: Map<string, Note>;
 	} = $props();
 
-	const fTokens = $derived(
-		(config.skinData?.formulaTokens ?? config.formulaTokens ?? {}) as Record<
-			string,
-			string
-		>,
-	);
-	const rawValue = $derived(getEditableCellRawValue(config, rowIdx, header));
-	const level = $derived(cells[config.headers.indexOf("Level")] ?? rowIdx);
-	const text = $derived(cells[config.headers.indexOf(header)] ?? "");
+	const table = $derived(config.table);
+	const variables = $derived(config.skin.tower.variables);
+	const source = $derived(table.rows[rowIdx][header] ?? "");
+	const level = $derived(cells[table.headers.indexOf("Level")] ?? rowIdx);
+	const text = $derived(cells[table.headers.indexOf(header)] ?? "");
 	const rowLevels = $derived(
-		config.rows.map((r, i) => {
-			const n = Number(r.Level);
+		table.rows.map((row, i) => {
+			const n = Number(row.Level);
 			return Number.isFinite(n) ? n : i;
 		}),
 	);
 	const columnRaws = $derived(
-		config.rows.map((_, i) => {
-			const v = getEditableCellRawValue(config, i, header);
-			return typeof v === "string" ? v : "";
-		}),
+		table.rows.map((_, i) => cellSource(table.rows, i, header, variables)),
 	);
-	const wrap = $derived(config.wrapCells?.[rowIdx]?.[header] ?? "");
-	const hasRecursion = $derived(
-		config.recursionCells?.[rowIdx]?.includes(header) === true,
-	);
-	const recursionOnly = $derived(
-		config.recursionOnlyCells?.[rowIdx]?.includes(header) === true,
-	);
-	const recToken = $derived(config.recursionTokens?.[rowIdx]?.[header] ?? "");
 	const inspection = $derived(
 		inspectCell(
-			recursionOnly ? recToken : rawValue,
-			fTokens,
-			config.headers,
-			`${level}${config.branchSuffix ?? ""}`,
-			config.variantPrefix,
+			// a copied formula belongs to the row that it comes from
+			cellSource([table.rows[rowIdx]], 0, header, variables) || source,
+			variables,
+			table.headers,
+			`${level}${table.branchSuffix ?? ""}`,
+			config.skin.variantPrefix,
 			{
 				columnRaws,
 				rowLevels,
-				branchSuffix: config.branchSuffix,
+				branchSuffix: table.branchSuffix,
 			},
 		),
 	);
@@ -95,23 +76,17 @@
 	);
 	const inputs = $derived(
 		(inspection?.inputs ?? []).filter(
-			(h) => isCellEditable(config, h, rowIdx) && !columnKeysEqual(h, header),
+			(h) =>
+				isLiteralCell(
+					cellSource(table.rows, rowIdx, h, variables),
+					variables,
+				) && !columnKeysEqual(h, header),
 		),
 	);
 	const formulas = $derived(
 		(inspection?.vars ?? []).filter(
 			(v) => v.kind === "formula" || v.kind === "ref",
 		),
-	);
-	const cellHold = $derived(
-		config.wikiCells?.[rowIdx]?.[header] ??
-			formatCellHold(
-				rawValue,
-				wrap || null,
-				hasRecursion,
-				recursionOnly,
-				recToken,
-			),
 	);
 	const refs = $derived([
 		...new Set(splitRefs(text).flatMap(({ key }) => notes.get(key!) ?? [])),
@@ -122,8 +97,7 @@
 	}
 
 	function inputRaw(h: string): string {
-		const v = getEditableCellRawValue(config, rowIdx, h);
-		return v == null ? "" : String(v);
+		return table.rows[rowIdx][h] ?? "";
 	}
 </script>
 
@@ -167,7 +141,7 @@
 				<span class="inspect-label">Cell</span>
 				<input
 					class="input compact min-w-0 font-mono"
-					value={cellHold}
+					value={source}
 					{disabled}
 					onchange={(e) => writeCell(header, e.currentTarget.value)}
 				/>

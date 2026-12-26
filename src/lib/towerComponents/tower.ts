@@ -1,69 +1,37 @@
 import type { EnginePage } from "#lib/neowtext/engine/index.js";
+import type { TableData } from "#lib/neowtext/parser.js";
 import SkinData from "./skinData";
 
 class Tower {
-	json: { [towerName: string]: any };
-	name: string;
-	skinNames: string[];
-	skins: { [skinName: string]: SkinData };
-	isMalformed: boolean;
+	skins: Record<string, SkinData> = {};
 	sourceIssues: string[] = [];
-	sourceWikitext?: string;
+	sourceWikitext = "";
 	pages = new Map<string, EnginePage>();
 
-	constructor(name: string, data: any) {
-		this.json = {
-			[name]: data,
-		};
-
-		this.name = this.#getName();
-		this.skinNames = this.#getSkinNames();
-		this.skins = this.#getSkins();
-		this.isMalformed = Object.keys(data || {}).length === 0;
+	constructor(
+		public name: string,
+		public variables: Record<string, string> = {},
+		tabs: Record<string, TableData[]> = {},
+	) {
+		for (const [tab, tables] of Object.entries(tabs))
+			this.skins[tab] = new SkinData(this, tab, tables);
 	}
 
-	#getName(): string {
-		for (const [towerName] of Object.entries(this.json)) {
-			return towerName;
-		}
-		return "";
+	get skinNames(): string[] {
+		return Object.keys(this.skins);
 	}
 
-	#getSkinNames(): string[] {
-		const towerData = this.json[this.name];
-		if (!towerData || typeof towerData !== "object") {
-			console.warn(`Invalid tower data for ${this.name}:`, towerData);
-			return [];
-		}
-
-		try {
-			return Object.entries(towerData).map(([skinName]) => skinName);
-		} catch (error) {
-			console.error(`Error getting skin names for ${this.name}:`, error);
-			return [];
-		}
-	}
-
-	#getSkins(): { [skinName: string]: SkinData } {
-		return this.skinNames.reduce(
-			(output: { [skinName: string]: SkinData }, skinName: string) => {
-				const skinData = this.json[this.name]?.[skinName];
-				if (skinData && typeof skinData === "object") {
-					output[skinName] = new SkinData(this, skinName, skinData);
-				} else {
-					console.warn(
-						`Invalid skin data for ${this.name}.${skinName}:`,
-						skinData,
-					);
-				}
-				return output;
-			},
-			{},
-		);
+	get isMalformed(): boolean {
+		return !this.skinNames.length || this.sourceIssues.length > 0;
 	}
 
 	getSkin(skinName: string): SkinData | undefined {
 		return this.skins[skinName];
+	}
+
+	/** A new object so that Svelte sees the change */
+	setVariable(key: string, value: string) {
+		this.variables = { ...this.variables, [key]: value };
 	}
 }
 

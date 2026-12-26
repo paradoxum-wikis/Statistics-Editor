@@ -1,11 +1,7 @@
 import type Tower from "#lib/towerComponents/tower.js";
 import type SkinData from "#lib/towerComponents/skinData.js";
 import { mkCellKey } from "#lib/neowtext/directives.js";
-import {
-	buildActiveSkinTables,
-	tableRows,
-	towerPage,
-} from "#lib/towerTable.js";
+import { skinTables, tableRows, towerPage } from "#lib/towerTable.js";
 import { toDisplayNumber } from "#lib/utils/format.js";
 
 /**
@@ -27,17 +23,15 @@ export function getTargetSkins(
 
 export function collectCompareValues(tower: Tower): Record<string, unknown> {
 	const out: Record<string, unknown> = {};
-	if (!tower.skinNames.length) return out;
-	const page = towerPage(tower);
-	for (const skinName of tower.skinNames) {
-		for (const config of buildActiveSkinTables(tower, skinName)!
-			.orderedTables) {
-			const rows = tableRows(config.headers, page.tables[config.index].rows);
-			rows.forEach((row, r) => {
-				for (const header of config.headers)
-					out[mkCellKey(skinName, config.tableIdx, r, header)] =
+	for (const skin of Object.values(tower.skins)) {
+		const page = towerPage(tower);
+		for (const { table, tableIdx } of skinTables(skin)) {
+			const rows = tableRows(table.headers, page.tables[table.index].rows);
+			for (const [r, row] of rows.entries()) {
+				for (const header of table.headers)
+					out[mkCellKey(skin.name, tableIdx, r, header)] =
 						header === "Level" ? r : row[header];
-			});
+			}
 		}
 	}
 	return out;

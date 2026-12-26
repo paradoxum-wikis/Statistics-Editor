@@ -3,18 +3,6 @@ import {
 	getSchemaParent,
 	schemaBranches,
 	schemaIndexToLevel,
-	upgradeSlot,
-} from "./schema";
-
-export {
-	parseSchema,
-	schemaBranches,
-	getSchemaIndex,
-	getSchemaParent,
-	schemaIndexToLevel,
-	levelsOnBranch,
-	rowLevel,
-	upgradeSlot,
 } from "./schema";
 
 export const DETECTION_TYPES = ["Hidden", "Lead", "Flying"] as const;
@@ -120,41 +108,6 @@ export function serializeDetectionFlags(
 	}
 
 	return parts.join("; ").trimEnd();
-}
-
-export function flagsFromSkinJson(
-	skinJson: {
-		Defaults?: { Detections?: Partial<Record<DetectionType, boolean>> };
-		Upgrades: {
-			Level?: number | string;
-			Stats?: { Detections?: Partial<Record<DetectionType, boolean>> };
-		}[];
-	},
-	schema: string[] | null,
-): DetectionFlags[] {
-	const slots = skinJson.Upgrades.map((up) => upgradeSlot(up, schema));
-	const slotCount = schema?.length ?? 1 + Math.max(0, ...slots);
-	const flags: DetectionFlags[] = Array.from({ length: slotCount }, () => ({
-		Hidden: false,
-		Lead: false,
-		Flying: false,
-	}));
-
-	if (skinJson.Defaults?.Detections) {
-		for (const type of DETECTION_TYPES) {
-			if (skinJson.Defaults.Detections[type]) flags[0][type] = true;
-		}
-	}
-
-	skinJson.Upgrades.forEach((up, idx) => {
-		const si = slots[idx];
-		if (si <= 0 || !up.Stats?.Detections) return;
-		for (const type of DETECTION_TYPES) {
-			if (up.Stats.Detections[type]) flags[si][type] = true;
-		}
-	});
-
-	return flags;
 }
 
 export function extractDetectionGains(
