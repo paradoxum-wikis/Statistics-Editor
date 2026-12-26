@@ -8,10 +8,7 @@ import {
 	guaraCustomTower,
 	isCustomTower,
 } from "#lib/towerComponents/customTowers.js";
-import {
-	collectCompareValues,
-	mergeBaselineOnTowerDiff,
-} from "#lib/utils/towah.js";
+import { collectCompareValues } from "#lib/utils/towah.js";
 import {
 	embedSeDirectives,
 	extractSeMemo,
@@ -316,14 +313,14 @@ class TowerStore {
 			return;
 		}
 
-		const old = this.selectedData;
 		const next = await this.manager.getTower(this.selectedName, {
 			wikitext: text,
 			ephemeral: true,
 		});
 		if (!next) return;
 
-		this.baseline = mergeBaselineOnTowerDiff(old, next, this.baseline);
+		// cells that the source edit added start without a difference
+		this.baseline = { ...collectCompareValues(next), ...this.baseline };
 		Object.assign(next, {
 			sourceWikitext: text,
 			wikitextSource: this.effectiveWikitextSource || "override",

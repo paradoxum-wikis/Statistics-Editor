@@ -1,78 +1,42 @@
 <script lang="ts">
 	import type { Attachment } from "svelte/attachments";
 	import { settingsStore } from "#lib/stores/settings.svelte.js";
-	import { formatNumber } from "#lib/utils/format.js";
 	import { wikiTemplate } from "#lib/wikiTemplates/index.js";
-	import {
-		formatDelta,
-		type DeltaInfo,
-		type RefTokenRegistry,
-	} from "#lib/towerTable.js";
+	import { parseCellHold } from "#lib/neowtext/tableCell.js";
+	import { formatDelta, type DeltaInfo, type Note } from "#lib/towerTable.js";
 	import CellRefs from "./CellRefs.svelte";
 	import Tip from "../smol/Tip.svelte";
 	import WikiTemplate from "#lib/wikiTemplates/WikiTemplate.svelte";
 
 	let {
-		value,
-		rawValue,
-		hold,
-		editable,
+		text,
+		editText = "",
+		editable = false,
 		disabled,
-		wrap = "",
-		readOnlyValue,
 		formulaSource = null,
-		tokens = {},
 		deltaInfo,
-		getRefNum,
-		resolveContent,
-		refTokenRegistry,
+		notes,
 		commit,
 		onInspect,
 	}: {
-		value: string | number | null | undefined;
-		rawValue: string | number | null | undefined;
-		hold?: string;
-		editable: boolean;
+		text: string;
+		editText?: string;
+		editable?: boolean;
 		disabled: boolean;
-		wrap?: string;
-		readOnlyValue: boolean;
 		formulaSource?: string | null;
-		tokens?: Record<string, string>;
-		deltaInfo: DeltaInfo;
-		getRefNum: (content: string, name?: string | null) => number;
-		resolveContent?: (content: string) => string;
-		refTokenRegistry?: RefTokenRegistry;
-		commit: (value: string) => void;
+		deltaInfo?: DeltaInfo;
+		notes: Map<string, Note>;
+		commit?: (value: string) => void;
 		onInspect?: () => void;
 	} = $props();
 
 	let editing = $state(false);
 
-	const editText = $derived(
-		hold != null
-			? hold
-			: rawValue === undefined || rawValue === null
-				? ""
-				: typeof rawValue === "number"
-					? formatNumber(rawValue)
-					: String(rawValue),
-	);
-
-	const template = $derived(wikiTemplate(wrap));
+	const hold = $derived(parseCellHold(text));
+	const template = $derived(wikiTemplate(hold.wrap));
 	const showFormulaTip = $derived(!editable && !!formulaSource);
 	const focusOnMount: Attachment<HTMLElement> = (node) => node.focus();
 </script>
-
-{#snippet cellRefs(readOnly: boolean)}
-	<CellRefs
-		{value}
-		{readOnly}
-		{tokens}
-		{getRefNum}
-		{resolveContent}
-		{refTokenRegistry}
-	/>
-{/snippet}
 
 {#snippet editInput()}
 	<input
@@ -93,7 +57,7 @@
 			if (next === "") {
 				e.currentTarget.value = original;
 			} else if (next !== original) {
-				commit(next);
+				commit?.(next);
 			}
 		}}
 		onkeydown={(e) => {
@@ -106,13 +70,13 @@
 	/>
 {/snippet}
 
-{#snippet templatedValue(readOnly: boolean)}
+{#snippet value()}
 	{#if template}
 		<WikiTemplate t={template} faded={editable}>
-			{@render cellRefs(readOnly)}
+			<CellRefs value={hold.inner} {notes} />
 		</WikiTemplate>
 	{:else}
-		<span class="cell-multiline">{@render cellRefs(readOnly)}</span>
+		<span class="cell-multiline"><CellRefs value={hold.inner} {notes} /></span>
 	{/if}
 {/snippet}
 
@@ -136,7 +100,7 @@
 					editing = true;
 				}}
 			>
-				{@render templatedValue(true)}
+				{@render value()}
 			</button>
 		{/if}
 	{:else if onInspect}
@@ -147,13 +111,13 @@
 			aria-haspopup="dialog"
 			onclick={onInspect}
 		>
-			{@render templatedValue(true)}
+			{@render value()}
 		</button>
 	{:else}
-		{@render templatedValue(readOnlyValue)}
+		{@render value()}
 	{/if}
 
-	{#if deltaInfo.delta !== null && deltaInfo.delta !== 0}
+	{#if deltaInfo?.delta}
 		<span class="delta-text {deltaInfo.className}">
 			({formatDelta(deltaInfo.delta)})
 		</span>

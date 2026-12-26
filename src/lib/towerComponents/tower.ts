@@ -1,3 +1,4 @@
+import type { EnginePage } from "#lib/neowtext/engine/index.js";
 import SkinData from "./skinData";
 
 class Tower {
@@ -8,6 +9,7 @@ class Tower {
 	isMalformed: boolean;
 	sourceIssues: string[] = [];
 	sourceWikitext?: string;
+	pages = new Map<string, EnginePage>();
 
 	constructor(name: string, data: any) {
 		this.json = {

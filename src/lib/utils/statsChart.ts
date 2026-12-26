@@ -6,9 +6,9 @@ import {
 } from "#lib/utils/format.js";
 import {
 	buildActiveSkinTables,
-	buildDisplayRowsCache,
-	tableCacheKey,
-	type RofInfo,
+	shownCells,
+	shownPage,
+	tableRows,
 	type TableConfig,
 	type TableRow,
 } from "#lib/towerTable.js";
@@ -20,7 +20,7 @@ import {
 import { getCostValue, getFncValue } from "#lib/neowtext/functions/keys.js";
 import type SkinData from "#lib/towerComponents/skinData.js";
 import type Tower from "#lib/towerComponents/tower.js";
-import type { GlobalModifier } from "#lib/utils/globalModifier.js";
+import type { EditCell } from "#lib/utils/globalModifier.js";
 
 export type StatsChartPoint = { x: number; y: number };
 
@@ -148,7 +148,7 @@ function cashFromRow(
 
 type TowerCtx = {
 	active: NonNullable<ReturnType<typeof buildActiveSkinTables>>;
-	cache: Map<string, TableRow[]>;
+	rows: Map<TableConfig, TableRow[]>;
 	costs: number[];
 	schema: string[] | null;
 	trunk: string;
@@ -159,16 +159,25 @@ type CtxMemo = Map<string, TowerCtx | null>;
 function towerCtx(
 	tower: Tower,
 	skinName: string,
-	rofInfo: RofInfo,
-	modifier: GlobalModifier,
+	rof: boolean,
+	edit: EditCell | undefined,
 ): TowerCtx | null {
 	const active = buildActiveSkinTables(tower, skinName);
 	if (!active) return null;
 	const tokens = active.skin.formulaTokens ?? {};
 	const schema = parseSchema(getFncValue(tokens, "SCHEMA"));
+	const page = shownPage(tower, edit);
 	return {
 		active,
-		cache: buildDisplayRowsCache(active, skinName, rofInfo, modifier),
+		rows: new Map(
+			active.orderedTables.map((cfg) => [
+				cfg,
+				tableRows(
+					cfg.headers,
+					shownCells(cfg, page.tables[cfg.index], rof, edit),
+				),
+			]),
+		),
 		costs: extractCostArray(active.skin),
 		schema,
 		trunk: schemaBranches(schema)[0] || "N",
@@ -179,22 +188,14 @@ function getTowerCtx(
 	memo: CtxMemo,
 	tower: Tower,
 	skinName: string,
-	rofInfo: RofInfo,
-	modifier: GlobalModifier,
+	rof: boolean,
+	edit: EditCell | undefined,
 ): TowerCtx | null {
 	const key = `${tower.name}\0${skinName}`;
 	if (memo.has(key)) return memo.get(key)!;
-	const ctx = towerCtx(tower, skinName, rofInfo, modifier);
+	const ctx = towerCtx(tower, skinName, rof, edit);
 	memo.set(key, ctx);
 	return ctx;
-}
-
-function rowsFor(
-	ctx: TowerCtx,
-	skinName: string,
-	cfg: TableConfig,
-): TableRow[] {
-	return ctx.cache.get(tableCacheKey(skinName, cfg.tableIdx)) ?? cfg.rows;
 }
 
 export function listScopes(tower: Tower, skinName: string): ComparatorScope[] {
@@ -254,25 +255,21 @@ function metricsFromRows(headers: string[], rows: TableRow[]): string[] {
 	return out;
 }
 
-function metricsForScope(
-	ctx: TowerCtx,
-	skinName: string,
-	scope: ComparatorScope,
-): string[] {
+function metricsForScope(ctx: TowerCtx, scope: ComparatorScope): string[] {
 	if (scope.kind === "table" || scope.kind === "linear") {
 		const cfg =
 			scope.kind === "table"
 				? ctx.active.orderedTables.find((t) => t.tableIdx === scope.tableIdx)
 				: ctx.active.orderedTables[0];
 		if (!cfg) return [];
-		return metricsFromRows(cfg.headers, rowsFor(ctx, skinName, cfg));
+		return metricsFromRows(cfg.headers, ctx.rows.get(cfg)!);
 	}
 
 	const labels = new Set<string>();
 	for (const cfg of ctx.active.orderedTables) {
 		const b = (cfg.branchSuffix || ctx.trunk).toUpperCase();
 		if (b !== ctx.trunk && b !== scope.letter) continue;
-		for (const m of metricsFromRows(cfg.headers, rowsFor(ctx, skinName, cfg))) {
+		for (const m of metricsFromRows(cfg.headers, ctx.rows.get(cfg)!)) {
 			labels.add(m);
 		}
 	}
@@ -283,12 +280,12 @@ export function listMetrics(
 	tower: Tower,
 	skinName: string,
 	scope: ComparatorScope,
-	rofInfo: RofInfo,
-	modifier: GlobalModifier,
+	rof: boolean,
+	edit: EditCell | undefined,
 ): string[] {
-	const ctx = towerCtx(tower, skinName, rofInfo, modifier);
+	const ctx = towerCtx(tower, skinName, rof, edit);
 	if (!ctx) return [];
-	return metricsForScope(ctx, skinName, scope);
+	return metricsForScope(ctx, scope);
 }
 
 export function pickDefaultMetric(
@@ -338,12 +335,11 @@ function pointX(
 
 function indexByBranchLevel(
 	ctx: TowerCtx,
-	skinName: string,
 ): Map<string, { config: TableConfig; row: TableRow }> {
 	const map = new Map<string, { config: TableConfig; row: TableRow }>();
 	for (const cfg of ctx.active.orderedTables) {
 		const branch = (cfg.branchSuffix || ctx.trunk).toUpperCase();
-		const rows = rowsFor(ctx, skinName, cfg);
+		const rows = ctx.rows.get(cfg)!;
 		for (let r = 0; r < rows.length; r++) {
 			map.set(`${branch}|${rowLevel(rows[r], r)}`, {
 				config: cfg,
@@ -356,7 +352,6 @@ function indexByBranchLevel(
 
 function pointsForScope(
 	ctx: TowerCtx,
-	skinName: string,
 	scope: ComparatorScope,
 	metric: string,
 	xKey: ComparatorXKey,
@@ -371,7 +366,7 @@ function pointsForScope(
 				? ctx.active.orderedTables.find((t) => t.tableIdx === scope.tableIdx)
 				: ctx.active.orderedTables[0];
 		if (!cfg) return [];
-		const rows = rowsFor(ctx, skinName, cfg);
+		const rows = ctx.rows.get(cfg)!;
 		let run = 0;
 		for (let i = 0; i < rows.length; i++) {
 			const y = metricValue(rows[i], cfg.headers, metric);
@@ -386,7 +381,7 @@ function pointsForScope(
 	}
 
 	if (!ctx.schema?.length) return [];
-	const byBL = indexByBranchLevel(ctx, skinName);
+	const byBL = indexByBranchLevel(ctx);
 	let run = 0;
 	for (let i = 0; i < ctx.schema.length; i++) {
 		const { level, branch: raw } = schemaIndexToLevel(ctx.schema, i);
@@ -440,8 +435,8 @@ export function buildComparatorChart(
 		tower: Tower | null;
 		displayName: string;
 	}[],
-	rofInfo: RofInfo,
-	modifier: GlobalModifier,
+	rof: boolean,
+	edit: EditCell | undefined,
 	xKey: ComparatorXKey,
 ): {
 	data: StatsChartPoint[];
@@ -474,10 +469,9 @@ export function buildComparatorChart(
 		const scopes = listScopes(tower, def.skinName);
 		const scopeItems = scopes.map((s) => ({ value: s.id, label: s.label }));
 		const scope = resolveScope(scopes, def.scopeId);
-		const ctx = getTowerCtx(memo, tower, def.skinName, rofInfo, modifier);
+		const ctx = getTowerCtx(memo, tower, def.skinName, rof, edit);
 
-		const available =
-			ctx && scope ? metricsForScope(ctx, def.skinName, scope) : [];
+		const available = ctx && scope ? metricsForScope(ctx, scope) : [];
 		const colors: string[] = [];
 
 		for (let mi = 0; mi < selected.length; mi++) {
@@ -485,7 +479,7 @@ export function buildComparatorChart(
 			const color = chartColorAt(i, mi);
 			colors.push(color);
 			if (!ctx || !scope || !metric) continue;
-			const points = pointsForScope(ctx, def.skinName, scope, metric, xKey);
+			const points = pointsForScope(ctx, scope, metric, xKey);
 			for (const p of points) {
 				yVals.push(p.y);
 				data.push(p);

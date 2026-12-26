@@ -1,4 +1,8 @@
-import { columnKeysEqual, toNumericValue } from "#lib/utils/format.js";
+import {
+	columnKeysEqual,
+	formatNumber,
+	parseNumeric,
+} from "#lib/utils/format.js";
 
 export type GlobalModifierEntry = {
 	column: string;
@@ -7,56 +11,30 @@ export type GlobalModifierEntry = {
 	enabled: boolean;
 };
 
-export type GlobalModifier = {
-	entries: GlobalModifierEntry[];
-};
+export type EditCell = (text: string, header: string) => string;
 
-export function isGlobalModifierActive(modifier: GlobalModifier): boolean {
-	return modifier.entries.some(
-		(entry) => entry.enabled && (entry.delta !== 0 || entry.percent !== 0),
-	);
-}
+const FIRST_NUMBER = /^((?:{{[^|{}]+\|)?\s*)([-+]?[\d,]*\.?\d+)/;
 
-export function applyGlobalModifierDisplay(
-	modifier: GlobalModifier,
-	header: string,
-	value: string | number | null | undefined,
-): string | number | null | undefined {
-	if (modifier.entries.length === 0) return value;
+export function cellModifier(
+	entries: GlobalModifierEntry[],
+): EditCell | undefined {
+	const active = entries.filter((e) => e.enabled && (e.delta || e.percent));
+	if (!active.length) return;
 
-	let result = toNumericValue(value);
-	if (result === null) return value;
-
-	let changed = false;
-
-	for (const entry of modifier.entries) {
-		if (!entry.enabled || !entry.column.trim()) continue;
-		if (entry.delta === 0 && entry.percent === 0) continue;
-		if (!columnKeysEqual(entry.column, header)) continue;
-
-		if (entry.percent !== 0) {
-			result *= 1 + entry.percent / 100;
-			changed = true;
-		}
-		if (entry.delta !== 0) {
-			result += entry.delta;
-			changed = true;
-		}
-	}
-
-	return changed ? result : value;
-}
-
-export function applyGlobalModifierToRow(
-	modifier: GlobalModifier,
-	row: Record<string, string | number>,
-): Record<string, string | number> {
-	if (!isGlobalModifierActive(modifier)) return row;
-
-	const out = { ...row };
-	for (const [key, value] of Object.entries(row)) {
-		const modified = applyGlobalModifierDisplay(modifier, key, value);
-		if (modified !== value) out[key] = modified as string | number;
-	}
-	return out;
+	return (text, header) => {
+		if (header === "Level") return text;
+		const own = active.filter((e) => columnKeysEqual(e.column, header));
+		if (!own.length) return text;
+		return text.replace(
+			FIRST_NUMBER,
+			(_, before, n) =>
+				before +
+				formatNumber(
+					own.reduce(
+						(n, e) => n * (1 + e.percent / 100) + e.delta,
+						parseNumeric(n),
+					),
+				),
+		);
+	};
 }

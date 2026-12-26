@@ -1,18 +1,14 @@
 <script lang="ts">
-	import type { GlobalModifier } from "#lib/utils/globalModifier.js";
 	import {
-		cellDisplaySource,
-		displayCellValue,
-		expandHeaderDisplay,
 		formulaSourceTip,
 		getDeltaForCell,
 		getEditableCellRawValue,
 		isCellEditable,
-		resolveRefContent,
-		type RefTokenRegistry,
+		type Note,
 		type TableConfig,
 		type TableRow,
 	} from "#lib/towerTable.js";
+	import type { EngineTable } from "#lib/neowtext/engine/index.js";
 	import { settingsStore } from "#lib/stores/settings.svelte.js";
 	import { formatCellHold } from "#lib/cellInspect.js";
 	import CellRefs from "./CellRefs.svelte";
@@ -23,30 +19,28 @@
 
 	let {
 		config,
-		displayRows,
+		table,
+		cells,
 		compareRows,
 		baseline,
-		globalModifier,
 		showDiff,
 		disabled,
 		isFirst,
-		refTokenRegistry,
-		getRefNum,
+		notes,
 		commit,
 		writeVar,
 		writeArraySlot,
 		writeCell,
 	}: {
 		config: TableConfig;
-		displayRows: TableRow[];
+		table: EngineTable;
+		cells: string[][];
 		compareRows: TableRow[];
 		baseline: Record<string, unknown>;
-		globalModifier: GlobalModifier;
 		showDiff: boolean;
 		disabled: boolean;
 		isFirst: boolean;
-		refTokenRegistry: RefTokenRegistry;
-		getRefNum: (content: string, name?: string | null) => number;
+		notes: Map<string, Note>;
 		commit: (
 			config: TableConfig,
 			rowIdx: number,
@@ -92,20 +86,6 @@
 			string
 		>,
 	);
-
-	const tableNameDisplay = $derived(
-		expandHeaderDisplay(config.tableName, fTokens, config),
-	);
-	const headerDisplays = $derived(
-		config.headers.map((h, i) =>
-			expandHeaderDisplay(config.rawHeaders?.[i] || h, fTokens, config),
-		),
-	);
-
-	function resolveContentFor(rowIdx: number, row: TableRow) {
-		return (content: string) =>
-			resolveRefContent(content, config, rowIdx, row, globalModifier);
-	}
 </script>
 
 <div
@@ -119,17 +99,10 @@
 		onmouseleave={handleTableMouseLeave}
 	>
 		<thead class="table-head">
-			{#if config.tableName}
+			{#if table.title}
 				<tr>
 					<th colspan={config.headers.length} class="table-name-header">
-						<CellRefs
-							value={tableNameDisplay}
-							readOnly={true}
-							tokens={fTokens}
-							{getRefNum}
-							resolveContent={resolveContentFor(0, displayRows[0] ?? {})}
-							{refTokenRegistry}
-						/>
+						<CellRefs value={table.title} {notes} />
 					</th>
 				</tr>
 			{/if}
@@ -142,25 +115,17 @@
 							? "table-header-sticky px-2"
 							: [
 									"table-header",
-									!BLOCK_HEADER.test(headerDisplays[hIdx]) && "nowrap",
+									!BLOCK_HEADER.test(table.headers[hIdx]) && "nowrap",
 								]}
 						class:hovered-col={hoveredCol === hIdx}
 					>
-						<CellRefs
-							value={headerDisplays[hIdx] || header}
-							readOnly={true}
-							tokens={fTokens}
-							{getRefNum}
-							resolveContent={resolveContentFor(0, displayRows[0] ?? {})}
-							{refTokenRegistry}
-						/>
+						<CellRefs value={table.headers[hIdx]} {notes} />
 					</th>
 				{/each}
 			</tr>
 		</thead>
 		<tbody class="table-body">
-			{#each displayRows as row, rowIdx (rowIdx)}
-				{@const resolveContent = resolveContentFor(rowIdx, row)}
+			{#each cells as row, rowIdx (rowIdx)}
 				<tr class="table-row">
 					{#each config.headers as header, hIdx (`${hIdx}:${header}`)}
 						{#if header === "Level"}
@@ -169,7 +134,7 @@
 								data-col={hIdx}
 								class:hovered-col={hoveredCol === hIdx}
 							>
-								{row[header] ?? rowIdx}
+								{row[hIdx] ?? rowIdx}
 							</td>
 						{:else}
 							{@const editable = isCellEditable(config, header, rowIdx)}
@@ -204,10 +169,10 @@
 										header,
 										!editable,
 									)
-								: { delta: null, className: "", cellClass: "" }}
+								: undefined}
 							<td
 								data-col={hIdx}
-								class="table-data {deltaInfo.cellClass} {editable
+								class="table-data {deltaInfo?.cellClass} {editable
 									? 'editable-cell'
 									: 'readonly-cell'} {formulaSource
 									? 'has-formula-source'
@@ -217,24 +182,13 @@
 								class:hovered-col={hoveredCol === hIdx}
 							>
 								<TowerTableCell
-									value={displayCellValue(
-										globalModifier,
-										header,
-										cellDisplaySource(row[header], rawValue, fTokens),
-										fTokens,
-									)}
-									{rawValue}
-									{hold}
+									text={row[hIdx] ?? ""}
+									editText={hold}
 									{editable}
 									{disabled}
-									{wrap}
-									readOnlyValue={!editable}
 									{formulaSource}
-									tokens={fTokens}
 									{deltaInfo}
-									{getRefNum}
-									{resolveContent}
-									{refTokenRegistry}
+									{notes}
 									commit={(value) => commit(config, rowIdx, header, value)}
 									onInspect={!editable && formulaSource
 										? () => openInspect(rowIdx, header)
@@ -250,14 +204,12 @@
 </div>
 
 {#if inspected}
-	{@const row = displayRows[inspected.rowIdx]}
 	<CellInspectorModal
 		bind:open={inspectOpen}
 		{config}
 		rowIdx={inspected.rowIdx}
 		header={inspected.header}
-		displayRow={row ?? {}}
-		{globalModifier}
+		cells={cells[inspected.rowIdx]}
 		{disabled}
 		commit={(header, value) => {
 			if (inspected) commit(config, inspected.rowIdx, header, value);
@@ -267,8 +219,7 @@
 		}}
 		{writeVar}
 		{writeArraySlot}
-		{getRefNum}
-		{refTokenRegistry}
+		{notes}
 	/>
 {/if}
 

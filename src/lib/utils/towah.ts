@@ -1,6 +1,11 @@
 import type Tower from "#lib/towerComponents/tower.js";
 import type SkinData from "#lib/towerComponents/skinData.js";
 import { mkCellKey } from "#lib/neowtext/directives.js";
+import {
+	buildActiveSkinTables,
+	tableRows,
+	towerPage,
+} from "#lib/towerTable.js";
 import { toDisplayNumber } from "#lib/utils/format.js";
 
 /**
@@ -22,46 +27,32 @@ export function getTargetSkins(
 
 export function collectCompareValues(tower: Tower): Record<string, unknown> {
 	const out: Record<string, unknown> = {};
+	if (!tower.skinNames.length) return out;
+	const page = towerPage(tower);
 	for (const skinName of tower.skinNames) {
-		const skin = tower.getSkin(skinName);
-		if (!skin) continue;
-		const headers =
-			skin.headers.length > 0 ? skin.headers : skin.levels.attributes;
-		for (let i = 0; i < skin.rawRows.length; i++) {
-			for (const header of headers) {
-				out[mkCellKey(skinName, 0, i, header)] =
-					header === "Level" ? i : skin.rawRows[i]?.[header];
-			}
+		for (const config of buildActiveSkinTables(tower, skinName)!
+			.orderedTables) {
+			const rows = tableRows(config.headers, page.tables[config.index].rows);
+			rows.forEach((row, r) => {
+				for (const header of config.headers)
+					out[mkCellKey(skinName, config.tableIdx, r, header)] =
+						header === "Level" ? r : row[header];
+			});
 		}
-		skin.extraTables?.forEach((ext, idx) => {
-			const tableIdx = idx + 1;
-			for (let i = 0; i < ext.rows.length; i++) {
-				for (const header of ext.headers) {
-					out[mkCellKey(skinName, tableIdx, i, header)] =
-						header === "Level" ? i : ext.rows[i]?.[header];
-				}
-			}
-		});
 	}
 	return out;
 }
 
-export function mergeBaselineOnTowerDiff(
-	oldTower: Tower,
-	newTower: Tower,
+export function changedValues(
 	baseline: Record<string, unknown>,
+	current: Record<string, unknown>,
 ): Record<string, unknown> {
-	const oldVals = collectCompareValues(oldTower);
-	const newVals = collectCompareValues(newTower);
-	const next = { ...baseline };
-	for (const [key, newVal] of Object.entries(newVals)) {
-		if (key in next) continue;
-		const oldVal = oldVals[key];
-		if (oldVal === undefined) continue;
-		const oldN = toDisplayNumber(oldVal, false);
-		const newN = toDisplayNumber(newVal, false);
-		if (oldN == null || newN == null) continue;
-		if (Math.abs(newN - oldN) >= 1e-9) next[key] = oldVal;
+	const out: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(baseline)) {
+		const was = toDisplayNumber(value, false);
+		const is = toDisplayNumber(current[key], false);
+		if (was != null && is != null && Math.abs(is - was) >= 1e-9)
+			out[key] = value;
 	}
-	return next;
+	return out;
 }

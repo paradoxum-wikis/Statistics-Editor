@@ -4,7 +4,7 @@
 	import IconBtn from "../smol/IconBtn.svelte";
 	import GlobalModifierPanel from "./GlobalModifierPanel.svelte";
 	import { modifierStore } from "#lib/stores/modifier.svelte.js";
-	import { isGlobalModifierActive } from "#lib/utils/globalModifier.js";
+	import { cellModifier } from "#lib/utils/globalModifier.js";
 
 	let {
 		variant = "icon",
@@ -16,9 +16,7 @@
 		onOpen?: () => void;
 	} = $props();
 
-	const active = $derived(
-		isGlobalModifierActive({ entries: modifierStore.entries }),
-	);
+	const active = $derived(!!cellModifier(modifierStore.entries));
 </script>
 
 {#if variant === "menu"}

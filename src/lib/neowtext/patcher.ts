@@ -1,6 +1,8 @@
 import type Tower from "#lib/towerComponents/tower.js";
 import { blankSeIgnore } from "./directives";
 import { findTables, type TableData } from "./parser";
+import { isLiteralCell } from "./tableCell";
+import type { EditCell } from "#lib/utils/globalModifier.js";
 import { serializeTable, serializeVariables } from "./serializer";
 import {
 	getCostValue,
@@ -14,7 +16,11 @@ import { parseSchema, upgradeSlot } from "./functions";
  * Updates the given source wikitext with data from the Tower instance.
  * Replaces <var> blocks and specific skin tables while preserving other content.
  */
-export function patchWikitext(sourceWikitext: string, tower: Tower): string {
+export function patchWikitext(
+	sourceWikitext: string,
+	tower: Tower,
+	edit?: EditCell,
+): string {
 	const serialized: string[] = [];
 
 	for (const skinName of tower.skinNames) {
@@ -22,6 +28,10 @@ export function patchWikitext(sourceWikitext: string, tower: Tower): string {
 		if (!skin) continue;
 
 		const tokens = skin.cellFormulaTokens;
+		const editLiteral: EditCell | undefined =
+			edit &&
+			((text, header) =>
+				isLiteralCell(text, skin.formulaTokens) ? edit(text, header) : text);
 
 		const rowsForSerialization = tokens
 			? skin.rawRows.map((row, i) => {
@@ -31,21 +41,27 @@ export function patchWikitext(sourceWikitext: string, tower: Tower): string {
 				})
 			: skin.rawRows;
 
-		serialized[skin.tableIndex] = serializeTable({
-			Headers: skin.headers,
-			RawHeaders: skin.rawHeaders,
-			RawRows: rowsForSerialization,
-			MoneyCells: skin.moneyCells,
-			RecursionCells: skin.recursionCells,
-			RecursionOnlyCells: skin.recursionOnlyCells,
-			RecursionTokens: skin.recursionTokens,
-			WrapCells: skin.wrapCells,
-			WikiCells: skin.wikiCells,
-			Name: skin.tableName || "",
-		});
+		serialized[skin.tableIndex] = serializeTable(
+			{
+				Headers: skin.headers,
+				RawHeaders: skin.rawHeaders,
+				RawRows: rowsForSerialization,
+				MoneyCells: skin.moneyCells,
+				RecursionCells: skin.recursionCells,
+				RecursionOnlyCells: skin.recursionOnlyCells,
+				RecursionTokens: skin.recursionTokens,
+				WrapCells: skin.wrapCells,
+				WikiCells: skin.wikiCells,
+				Name: skin.tableName || "",
+			},
+			editLiteral,
+		);
 
 		for (const extraTable of skin.extraTables)
-			serialized[extraTable.index] = serializeExtraTable(extraTable);
+			serialized[extraTable.index] = serializeExtraTable(
+				extraTable,
+				editLiteral,
+			);
 	}
 
 	let text = "";
@@ -233,22 +249,26 @@ function serializeExtraTable(
 	table: TableData & {
 		cellFormulaTokens?: Record<string, Record<string, string>>;
 	},
+	edit?: EditCell,
 ): string {
 	const tokens = table.cellFormulaTokens;
 
 	if (!tokens) {
-		return serializeTable({
-			Headers: table.headers,
-			RawHeaders: table.rawHeaders,
-			RawRows: table.rows,
-			MoneyCells: table.moneyCells,
-			RecursionCells: table.recursionCells,
-			RecursionOnlyCells: table.recursionOnlyCells,
-			RecursionTokens: table.recursionTokens,
-			WrapCells: table.wrapCells,
-			WikiCells: table.wikiCells,
-			Name: table.name || "",
-		});
+		return serializeTable(
+			{
+				Headers: table.headers,
+				RawHeaders: table.rawHeaders,
+				RawRows: table.rows,
+				MoneyCells: table.moneyCells,
+				RecursionCells: table.recursionCells,
+				RecursionOnlyCells: table.recursionOnlyCells,
+				RecursionTokens: table.recursionTokens,
+				WrapCells: table.wrapCells,
+				WikiCells: table.wikiCells,
+				Name: table.name || "",
+			},
+			edit,
+		);
 	}
 
 	const rows = table.rows.map((row, i) => {
@@ -257,16 +277,19 @@ function serializeExtraTable(
 		return formulas ? { ...row, ...formulas } : row;
 	});
 
-	return serializeTable({
-		Headers: table.headers,
-		RawHeaders: table.rawHeaders,
-		RawRows: rows,
-		MoneyCells: table.moneyCells,
-		RecursionCells: table.recursionCells,
-		RecursionOnlyCells: table.recursionOnlyCells,
-		RecursionTokens: table.recursionTokens,
-		WrapCells: table.wrapCells,
-		WikiCells: table.wikiCells,
-		Name: table.name || "",
-	});
+	return serializeTable(
+		{
+			Headers: table.headers,
+			RawHeaders: table.rawHeaders,
+			RawRows: rows,
+			MoneyCells: table.moneyCells,
+			RecursionCells: table.recursionCells,
+			RecursionOnlyCells: table.recursionOnlyCells,
+			RecursionTokens: table.recursionTokens,
+			WrapCells: table.wrapCells,
+			WikiCells: table.wikiCells,
+			Name: table.name || "",
+		},
+		edit,
+	);
 }

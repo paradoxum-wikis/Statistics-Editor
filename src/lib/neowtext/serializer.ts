@@ -1,3 +1,4 @@
+import type { EditCell } from "#lib/utils/globalModifier.js";
 import { settingsStore } from "#lib/stores/settings.svelte.js";
 import {
 	formatsWikiNumber,
@@ -31,6 +32,7 @@ function serializeRow(
 	recursionTokens: Record<string, string>,
 	wraps: Record<string, string>,
 	wiki: Record<string, string>,
+	edit?: EditCell,
 ): string {
 	const parts: string[] = [];
 
@@ -81,10 +83,11 @@ function serializeRow(
 		parts.push(strVal);
 	}
 
-	return `| ${parts.join(" || ")}`;
+	const cells = edit ? parts.map((text, i) => edit(text, headers[i])) : parts;
+	return `| ${cells.join(" || ")}`;
 }
 
-export function serializeTable(data: SkinDataJSON): string {
+export function serializeTable(data: SkinDataJSON, edit?: EditCell): string {
 	const {
 		Headers,
 		RawHeaders,
@@ -120,6 +123,7 @@ export function serializeTable(data: SkinDataJSON): string {
 				RecursionTokens[i] ?? {},
 				WrapCells[i] ?? {},
 				WikiCells[i] ?? {},
+				edit,
 			),
 		);
 	});

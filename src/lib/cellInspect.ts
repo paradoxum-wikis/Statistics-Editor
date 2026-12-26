@@ -16,7 +16,8 @@ import {
 	seriesIndicesThroughLevel,
 } from "#lib/neowtext/functions/total.js";
 import { normalizeColumnKey, stripRefs } from "#lib/utils/format.js";
-import { wikiTemplateKey, wikiTemplateRe } from "#lib/wikiTemplates/index.js";
+import { parseCellHold } from "#lib/neowtext/tableCell.js";
+import { wikiTemplateKey } from "#lib/wikiTemplates/index.js";
 
 export type CellVarKind = "array" | "scalar" | "formula" | "ref";
 
@@ -38,16 +39,6 @@ export type CellInspection = {
 	vars: CellVar[];
 	inputs: string[];
 };
-
-export function levelValFor(
-	row: Record<string, unknown> | null | undefined,
-	rowIdx: number,
-	branchSuffix = "",
-): string {
-	return row && row.Level !== undefined
-		? `${row.Level}${branchSuffix}`
-		: `${rowIdx}${branchSuffix}`;
-}
 
 function slotLabelAt(schema: string[] | null, idx: number): string {
 	if (idx < 0) return "?";
@@ -238,18 +229,6 @@ export function formatCellHold(
 	if (wrap) inner = `{{${wrap}|${inner}}}`;
 	if (recursion && recToken && !inner.includes(recToken)) inner += recToken;
 	return inner;
-}
-
-export function parseCellHold(text: string): {
-	wrap: string | null;
-	inner: string;
-} {
-	const s = text.trim();
-	const m = wikiTemplateRe().exec(s);
-	if (!m || m.index !== 0) return { wrap: null, inner: s };
-	const name = m[1].trim();
-	if (!wikiTemplateKey(name)) return { wrap: null, inner: s };
-	return { wrap: name, inner: m[2].trim() + s.slice(m[0].length) };
 }
 
 export function resolveEditHold(

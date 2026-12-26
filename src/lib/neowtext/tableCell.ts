@@ -1,7 +1,42 @@
 import { formatCellHold } from "#lib/cellInspect.js";
-import { isCellFormulaSource } from "#lib/utils/format.js";
+import {
+	isCellFormulaSource,
+	isEditableRefSuffixCell,
+	parseNumeric,
+	stripRefs,
+} from "#lib/utils/format.js";
+import { wikiTemplateKey, wikiTemplateRe } from "#lib/wikiTemplates/index.js";
 import { createVariableReplacer, parseTable, type TableData } from "./parser";
 import { serializeTable } from "./serializer";
+
+export function parseCellHold(text: string): {
+	wrap: string | null;
+	inner: string;
+} {
+	const s = text.trim();
+	const m = wikiTemplateRe().exec(s);
+	if (!m || m.index !== 0) return { wrap: null, inner: s };
+	const name = m[1].trim();
+	if (!wikiTemplateKey(name)) return { wrap: null, inner: s };
+	return { wrap: name, inner: m[2].trim() + s.slice(m[0].length) };
+}
+
+/** True unless the text of a cell needs evaluation. A footnote does not. */
+export function isLiteralCell(
+	text: string,
+	variables: Record<string, string>,
+): boolean {
+	const { inner } = parseCellHold(text);
+	return (
+		!isCellFormulaSource(inner) || isEditableRefSuffixCell(inner, variables)
+	);
+}
+
+export function cellValue(text: string): string | number {
+	const { inner } = parseCellHold(text);
+	const n = parseNumeric(stripRefs(inner));
+	return Number.isNaN(n) ? inner : n;
+}
 
 export type TableEvalState = {
 	name: string;

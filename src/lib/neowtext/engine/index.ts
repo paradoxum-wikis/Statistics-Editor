@@ -1,6 +1,8 @@
 import { evaluateExpr } from "mediawiki-expr";
 import neowbunto from "./neowbunto.js";
 
+export type { EnginePage, EngineTable } from "./neowbunto.js";
+
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 10 });
 
 const expr = (text: string) => String(evaluateExpr(text));

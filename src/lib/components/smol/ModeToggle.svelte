@@ -3,6 +3,7 @@
 	import { FileBraces, Table } from "@lucide/svelte";
 	import { mergeProps } from "bits-ui";
 	import { towerStore } from "#lib/stores/tower.svelte.js";
+	import { formulaErrors } from "#lib/towerTable.js";
 	import { analytics } from "#lib/services/analytics.js";
 	import { tabPill } from "#lib/utils/tabPill.svelte.js";
 	import { lintNeowtext } from "#lib/neowtext/codemirror/lint.js";
@@ -40,8 +41,9 @@
 
 	const sourceLint = $derived.by(() => {
 		if (towerStore.selectedData?.sourceIssues.length) return "error";
-		let warning = false;
-		for (const d of lintNeowtext(towerStore.effectiveWikitext)) {
+		const text = towerStore.effectiveWikitext;
+		let warning = formulaErrors(text).length > 0;
+		for (const d of lintNeowtext(text)) {
 			if (d.severity === "error") return "error";
 			if (d.severity === "warning") warning = true;
 		}

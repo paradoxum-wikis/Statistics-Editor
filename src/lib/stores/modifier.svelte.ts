@@ -1,9 +1,9 @@
-import type { GlobalModifier } from "#lib/utils/globalModifier.js";
+import type { GlobalModifierEntry } from "#lib/utils/globalModifier.js";
 import { columnKeysEqual, parseNumeric } from "#lib/utils/format.js";
 import { analytics } from "#lib/services/analytics.js";
 
 class ModifierStore {
-	entries = $state<GlobalModifier["entries"]>([]);
+	entries = $state<GlobalModifierEntry[]>([]);
 
 	addColumn(column: string): boolean {
 		const trimmed = column.trim();

@@ -1,22 +1,13 @@
 <script lang="ts">
 	import {
-		cellDisplaySource,
-		displayCellValue,
-		extractRefEntries,
 		getEditableCellRawValue,
 		isCellEditable,
-		resolveRefContent,
-		type RefTokenRegistry,
+		splitRefs,
+		type Note,
 		type TableConfig,
-		type TableRow,
 	} from "#lib/towerTable.js";
-	import {
-		formatCellHold,
-		inspectCell,
-		levelValFor,
-	} from "#lib/cellInspect.js";
+	import { formatCellHold, inspectCell } from "#lib/cellInspect.js";
 	import { renderCellHtml } from "#lib/neowtext/render.js";
-	import type { GlobalModifier } from "#lib/utils/globalModifier.js";
 	import {
 		columnKeysEqual,
 		normalizeColumnKey,
@@ -32,29 +23,25 @@
 		config,
 		rowIdx,
 		header,
-		displayRow,
-		globalModifier,
+		cells,
 		disabled = false,
 		commit,
 		writeVar,
 		writeArraySlot,
 		writeCell,
-		getRefNum,
-		refTokenRegistry,
+		notes,
 	}: {
 		open?: boolean;
 		config: TableConfig;
 		rowIdx: number;
 		header: string;
-		displayRow: TableRow;
-		globalModifier: GlobalModifier;
+		cells: string[];
 		disabled?: boolean;
 		commit: (header: string, value: string) => void;
 		writeVar: (key: string, value: string) => void;
 		writeArraySlot: (key: string, idx: number, value: string) => void;
 		writeCell: (header: string, value: string) => void;
-		getRefNum: (content: string, name?: string | null) => number;
-		refTokenRegistry?: RefTokenRegistry;
+		notes: Map<string, Note>;
 	} = $props();
 
 	const fTokens = $derived(
@@ -64,9 +51,8 @@
 		>,
 	);
 	const rawValue = $derived(getEditableCellRawValue(config, rowIdx, header));
-	const levelVal = $derived(
-		levelValFor(displayRow, rowIdx, config.branchSuffix),
-	);
+	const level = $derived(cells[config.headers.indexOf("Level")] ?? rowIdx);
+	const text = $derived(cells[config.headers.indexOf(header)] ?? "");
 	const rowLevels = $derived(
 		config.rows.map((r, i) => {
 			const n = Number(r.Level);
@@ -92,21 +78,13 @@
 			recursionOnly ? recToken : rawValue,
 			fTokens,
 			config.headers,
-			levelVal,
+			`${level}${config.branchSuffix ?? ""}`,
 			config.variantPrefix,
 			{
 				columnRaws,
 				rowLevels,
 				branchSuffix: config.branchSuffix,
 			},
-		),
-	);
-	const displayValue = $derived(
-		displayCellValue(
-			globalModifier,
-			header,
-			cellDisplaySource(displayRow[header], rawValue, fTokens),
-			fTokens,
 		),
 	);
 	const arrays = $derived(
@@ -135,35 +113,18 @@
 				recToken,
 			),
 	);
-	const refs = $derived(
-		extractRefEntries(
-			recursionOnly ? "" : typeof rawValue === "string" ? rawValue : "",
-			"",
-			fTokens,
-			refTokenRegistry,
-		),
-	);
+	const refs = $derived([
+		...new Set(splitRefs(text).flatMap(({ key }) => notes.get(key!) ?? [])),
+	]);
 
 	function varLabel(token: string, pin?: string) {
 		return pin ? `${token.slice(0, -1)}${pin}$` : token;
-	}
-
-	function resolveContent(content: string) {
-		return resolveRefContent(
-			content,
-			config,
-			rowIdx,
-			displayRow,
-			globalModifier,
-		);
 	}
 
 	function inputRaw(h: string): string {
 		const v = getEditableCellRawValue(config, rowIdx, h);
 		return v == null ? "" : String(v);
 	}
-
-	const noDelta = { delta: null, className: "", cellClass: "" };
 </script>
 
 <Modal bind:open title="Inspector">
@@ -180,22 +141,9 @@
 				<tbody>
 					<tr>
 						<td>{normalizeColumnKey(header)}</td>
-						<td>{displayRow.Level ?? rowIdx}</td>
+						<td>{level}</td>
 						<td>
-							<TowerTableCell
-								value={displayValue}
-								{rawValue}
-								editable={false}
-								{disabled}
-								{wrap}
-								readOnlyValue={true}
-								tokens={fTokens}
-								deltaInfo={noDelta}
-								{getRefNum}
-								{resolveContent}
-								{refTokenRegistry}
-								commit={() => {}}
-							/>
+							<TowerTableCell {text} {disabled} {notes} />
 						</td>
 					</tr>
 				</tbody>
@@ -204,7 +152,7 @@
 
 		{#if refs.length}
 			<div class="inspect-refs">
-				{#each refs as ref (ref.name ?? ref.content)}
+				{#each refs as ref (ref)}
 					<p class="inspect-ref">
 						<RenderedHtml wiki={renderCellHtml(ref.content, true)} />
 					</p>

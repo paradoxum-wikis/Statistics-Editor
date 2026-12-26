@@ -109,27 +109,13 @@ export function parseWikitext(content: string): ParsedWikitext {
 		}
 	}
 
-	// $FNC-* / $FSE-* and Table.Col refs are left for per row resolution
-	const keys = Object.keys(variables);
-	if (keys.length > 0) {
-		const replacer = createVariableReplacer(variables);
-		for (let pass = 0; pass < 4; pass++) {
-			let changed = false;
-			for (const k of keys) {
-				const v = variables[k];
-				if (v.includes("$")) {
-					const next = replacer(v);
-					if (next !== v) {
-						variables[k] = next;
-						changed = true;
-					}
-				}
-			}
-			if (!changed) break;
-		}
+	// @se-diff keys hold header names with every variable expanded
+	const expanded = { ...variables };
+	const applyVariables = createVariableReplacer(expanded);
+	for (let pass = 0; pass < 4; pass++) {
+		for (const key in expanded) expanded[key] = applyVariables(expanded[key]);
 	}
 
-	const applyVariables = createVariableReplacer(variables);
 	const tabberMatch = text.match(
 		/(?:<div[^>]*class=["'][^"']*mobile-tabber[^"']*["'][^>]*>\s*)?<tabber>([\s\S]*?)<\/tabber>/di,
 	);

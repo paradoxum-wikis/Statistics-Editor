@@ -14,7 +14,7 @@
 	import { settingsStore } from "#lib/stores/settings.svelte.js";
 	import { comparatorStore } from "#lib/stores/comparator.svelte.js";
 	import { analytics } from "#lib/services/analytics.js";
-	import { getRofBugVer } from "#lib/utils/format.js";
+	import { cellModifier } from "#lib/utils/globalModifier.js";
 	import type Tower from "#lib/towerComponents/tower.js";
 	import {
 		buildComparatorChart,
@@ -45,16 +45,7 @@
 	const names = $derived(towerStore.names);
 	const series = $derived(comparatorStore.seriesDefs);
 
-	const rofInfo = $derived.by(() => {
-		settingsStore.rofBug;
-		const info = getRofBugVer(tower?.getSkin(skinName)?.formulaTokens);
-		return {
-			type: info.type,
-			cols: new Set(info.cols),
-			enabled: settingsStore.rofBug,
-		};
-	});
-	const modifier = $derived({ entries: modifierStore.entries });
+	const edit = $derived(cellModifier(modifierStore.entries));
 
 	function isLive(def: ComparatorSeriesDef): boolean {
 		return def.towerName === towerName;
@@ -96,13 +87,6 @@
 
 	const model = $derived.by(() => {
 		towerStore.refreshTrigger;
-		modifierStore.entries;
-		settingsStore.rofBug;
-		settingsStore.fullPrecision;
-		comparatorStore.seriesDefs;
-		comparatorStore.xKey;
-		comparatorStore.towerCache;
-
 		return buildComparatorChart(
 			series.map((def) => {
 				const t = towerFor(def);
@@ -112,8 +96,8 @@
 					displayName: def.towerName,
 				};
 			}),
-			rofInfo,
-			modifier,
+			settingsStore.rofBug,
+			edit,
 			comparatorStore.xKey,
 		);
 	});
@@ -162,7 +146,7 @@
 		const scopes = listScopes(t, skin);
 		const scope = scopeId ? resolveScope(scopes, scopeId) : scopes[0];
 		if (!scope) return;
-		const available = listMetrics(t, skin, scope, rofInfo, modifier);
+		const available = listMetrics(t, skin, scope, settingsStore.rofBug, edit);
 		const metric = pickDefaultMetric(available, series[0]?.metrics[0]);
 		if (!metric) return;
 		comparatorStore.setSeries([
@@ -219,7 +203,7 @@
 		const skin = skinFor(def);
 		const scope = resolveScope(listScopes(t, skin), v);
 		if (!scope) return;
-		const available = listMetrics(t, skin, scope, rofInfo, modifier);
+		const available = listMetrics(t, skin, scope, settingsStore.rofBug, edit);
 		const kept = def.metrics.filter((m) => available.includes(m));
 		updateSeries(def.id, {
 			scopeId: v,

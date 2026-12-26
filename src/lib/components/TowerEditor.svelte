@@ -25,10 +25,12 @@
 	import {
 		applyRefSuffixEdit,
 		isCellFormulaSource,
-		stripRefs,
-		toDisplayNumber,
 	} from "#lib/utils/format.js";
-	import { getTargetSkins } from "#lib/utils/towah.js";
+	import {
+		changedValues,
+		collectCompareValues,
+		getTargetSkins,
+	} from "#lib/utils/towah.js";
 	import {
 		getCostKeys,
 		getCostValue,
@@ -37,13 +39,14 @@
 	import { cftFromRows, rewriteCell } from "#lib/neowtext/tableCell.js";
 	import { applyCellWrap, resolveEditHold } from "#lib/cellInspect.js";
 	import TowerDataTable from "./table/TowerDataTable.svelte";
+	import { cellModifier } from "#lib/utils/globalModifier.js";
 	import {
-		buildSkinRefState,
-		ensureSkinRows,
-		getCompareValueForKey as getCompareValueFromCache,
-		refEntryKey,
-		tableCacheKey,
-		type SkinRowsSession,
+		buildActiveSkinTables,
+		collectNotes,
+		shownCells,
+		shownPage,
+		tableRows,
+		towerPage,
 		type TableConfig,
 	} from "#lib/towerTable.js";
 	import NotesSection from "./NotesSection.svelte";
@@ -60,40 +63,39 @@
 
 	const availableSkins = $derived(tower?.skinNames ?? []);
 	const selectedSkinName = $derived(towerStore.selectedSkinName);
-	const modifier = $derived({ entries: modifierStore.entries });
+	const edit = $derived(cellModifier(modifierStore.entries));
 
-	// session outlives derived re-runs so skin tabs reuse rows
-	// while the `id` resets it
-	const skinRowsSession: SkinRowsSession = {
-		id: "",
-		display: new Map(),
-		compare: new Map(),
-		tables: new Map(),
-	};
-
-	const skinRows = $derived.by(() =>
-		ensureSkinRows(
-			skinRowsSession,
-			`${tower?.name}|${towerStore.refreshTrigger}|${settingsStore.rofBug}|${settingsStore.fullPrecision}|${JSON.stringify(modifierStore.entries)}`,
-			tower,
-			selectedSkinName,
-			settingsStore.rofBug,
-			modifier,
-		),
+	const activeSkinData = $derived.by(() => {
+		towerStore.refreshTrigger;
+		return buildActiveSkinTables(tower, selectedSkinName);
+	});
+	const shown = $derived.by(() => {
+		towerStore.refreshTrigger;
+		return shownPage(tower!, edit);
+	});
+	const plain = $derived.by(() => {
+		towerStore.refreshTrigger;
+		return towerPage(tower!);
+	});
+	const tables = $derived(
+		(activeSkinData?.orderedTables ?? []).map((config) => ({
+			config,
+			table: shown.tables[config.index],
+			cells: shownCells(
+				config,
+				shown.tables[config.index],
+				settingsStore.rofBug,
+				edit,
+			),
+			compareRows: tableRows(config.headers, plain.tables[config.index].rows),
+		})),
 	);
-
-	const activeSkinData = $derived(skinRows.active);
-	const displayRowsCache = $derived(skinRows.display);
-	const compareRowsCache = $derived(skinRows.compare);
-
-	const skinRefs = $derived.by(() =>
-		buildSkinRefState(activeSkinData, displayRowsCache, modifier),
-	);
-
-	const getSkinRefNum = $derived.by(() => {
-		const map = skinRefs.refNumberMap;
-		return (content: string, name?: string | null) =>
-			map.get(refEntryKey(content, name)) ?? 1;
+	const notes = $derived(collectNotes(tables, shown));
+	const changed = $derived.by(() => {
+		towerStore.refreshTrigger;
+		return tower
+			? changedValues(towerStore.baseline, collectCompareValues(tower))
+			: {};
 	});
 
 	let showDiff = $state(settingsStore.seeValueDifference);
@@ -230,9 +232,7 @@
 	) {
 		const key = mkCellKey(config.skinName, config.tableIdx, rowIdx, header);
 		if (key in towerStore.baseline) return;
-		const row = compareRowsCache.get(
-			tableCacheKey(config.skinName, config.tableIdx),
-		)?.[rowIdx];
+		const row = tables.find((t) => t.config === config)?.compareRows[rowIdx];
 		if (row)
 			towerStore.captureBaselineCell(
 				key,
@@ -427,26 +427,9 @@
 		toast.success("Difference cleared.");
 	}
 
-	function getCompareValueForKey(key: string): string | number | undefined {
-		return getCompareValueFromCache(compareRowsCache, key);
-	}
-
-	function collectChangedBaseline(): Record<string, unknown> {
-		if (!tower) return {};
-		const out: Record<string, unknown> = {};
-		for (const [key, baseVal] of Object.entries(towerStore.baseline)) {
-			const current = getCompareValueForKey(key);
-			const baseN = toDisplayNumber(baseVal, false);
-			const currentN = toDisplayNumber(current, false);
-			if (baseN == null || currentN == null) continue;
-			if (Math.abs(currentN - baseN) >= 1e-9) out[key] = baseVal;
-		}
-		return out;
-	}
-
 	function handleSave() {
 		const fromShare = !!towerStore.sharePreviewId;
-		towerStore.save(collectChangedBaseline());
+		towerStore.save(changed);
 		toast.success(fromShare ? "Applied to profile!" : "Changes saved!");
 	}
 
@@ -477,7 +460,7 @@
 		shareError = null;
 		shareLink = null;
 		try {
-			const neowtext = towerStore.buildShareNeowtext(collectChangedBaseline());
+			const neowtext = towerStore.buildShareNeowtext(changed);
 			if (!neowtext?.trim()) {
 				shareError = "Nothing to share for this tower.";
 				analytics.track("share", {
@@ -542,18 +525,7 @@
 		}
 	}
 
-	const hasDiffData = $derived.by(() => {
-		compareRowsCache;
-		if (!tower || Object.keys(towerStore.baseline).length === 0) return false;
-		for (const [key, baseVal] of Object.entries(towerStore.baseline)) {
-			const current = getCompareValueForKey(key);
-			const baseN = toDisplayNumber(baseVal, false);
-			const currentN = toDisplayNumber(current, false);
-			if (baseN == null || currentN == null) continue;
-			if (Math.abs(currentN - baseN) >= 1e-9) return true;
-		}
-		return false;
-	});
+	const hasDiffData = $derived(Object.keys(changed).length > 0);
 
 	const hasSavedDiff = $derived.by(() => {
 		const text =
@@ -615,22 +587,17 @@
 
 			<Tabs.Content value={selectedSkinName}>
 				{#if activeSkinData}
-					{#each activeSkinData.orderedTables as table, orderedIdx (tableCacheKey(table.skinName, table.tableIdx))}
+					{#each tables as { config, table, cells, compareRows }, i (`${config.skinName}:${config.tableIdx}`)}
 						<TowerDataTable
-							config={table}
-							displayRows={displayRowsCache.get(
-								tableCacheKey(table.skinName, table.tableIdx),
-							) ?? []}
-							compareRows={compareRowsCache.get(
-								tableCacheKey(table.skinName, table.tableIdx),
-							) ?? []}
+							{config}
+							{table}
+							{cells}
+							{compareRows}
 							baseline={towerStore.baseline}
-							globalModifier={modifier}
 							{showDiff}
 							{disabled}
-							isFirst={orderedIdx === 0}
-							refTokenRegistry={skinRefs.registry}
-							getRefNum={getSkinRefNum}
+							isFirst={i === 0}
+							{notes}
 							commit={commitEdit}
 							{writeVar}
 							{writeArraySlot}
@@ -876,7 +843,7 @@
 		</div>
 
 		<MemosSection />
-		<NotesSection notes={skinRefs.notes} />
+		<NotesSection {notes} />
 		{#if publishShareId}
 			<WorkshopFormModal
 				mode="create"
