@@ -3,6 +3,7 @@ import { blankSeIgnore } from "./directives";
 import { findTables, type TableData } from "./parser";
 import { serializeTable, serializeVariables } from "./serializer";
 import {
+	getCostValue,
 	getDefaultFncKey,
 	getEffectiveCostKey,
 	getFncValue,
@@ -148,9 +149,6 @@ function buildVariablesMap(tower: Tower): Record<string, string> {
 
 	const baseFnc = baseSkinJson ? extractFncArrays(baseSkinJson) : null;
 	if (baseFnc) {
-		const costKey = getEffectiveCostKey(tokens);
-		if (baseFnc.costStr && variables[costKey] === undefined)
-			variables[costKey] = baseFnc.costStr;
 		if (hasDetections(baseFnc.detStr))
 			variables[getDefaultFncKey("DETECTION")] = baseFnc.detStr;
 		if (baseFnc.upgradeStr)
@@ -175,7 +173,7 @@ function buildVariablesMap(tower: Tower): Record<string, string> {
 			skin.variantPrefix || skinName.trim().replace(/[^a-zA-Z0-9]+/g, "");
 		if (!prefix || !baseFnc) continue;
 
-		if (skin.isPvp) {
+		if (skin.isPvp && getCostValue(skin.formulaTokens) !== undefined) {
 			const costKey = getEffectiveCostKey(skin.formulaTokens, prefix);
 			if (
 				variant.costStr !== baseFnc.costStr &&
