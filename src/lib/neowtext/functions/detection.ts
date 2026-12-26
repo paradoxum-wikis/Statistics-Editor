@@ -12,6 +12,7 @@ export {
 	getSchemaParent,
 	schemaIndexToLevel,
 	levelsOnBranch,
+	upgradeSlot,
 } from "./schema";
 
 export const DETECTION_TYPES = ["Hidden", "Lead", "Flying"] as const;

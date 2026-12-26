@@ -8,11 +8,7 @@ import {
 	getEffectiveCostKey,
 	getFncValue,
 } from "./functions";
-import {
-	flagsFromSkinJson,
-	parseSchema,
-	serializeDetectionFlags,
-} from "./functions";
+import { parseSchema, upgradeSlot } from "./functions";
 
 /**
  * Updates the given source wikitext with data from the Tower instance.
@@ -117,30 +113,32 @@ function buildVariablesMap(tower: Tower): Record<string, string> {
 	);
 
 	const extractFncArrays = (skinJson: any) => {
-		const costs: string[] = [];
-		const upgrades: string[] = [];
-		const icons: string[] = [];
+		const costs: string[] = [skinJson.Defaults?.Price?.toString() ?? "0"];
+		for (const up of skinJson.Upgrades) costs.push(up.Cost?.toString() ?? "0");
 
-		costs.push(skinJson.Defaults?.Price?.toString() ?? "0");
-
-		if (skinJson.Upgrades) {
-			skinJson.Upgrades.forEach((up: any) => {
-				costs.push(up.Cost?.toString() ?? "0");
-				upgrades.push(up.Title ?? "");
-				icons.push(up.Image ?? "");
-			});
-		}
-
-		const detStr = serializeDetectionFlags(
-			flagsFromSkinJson(skinJson, schema),
-			schema,
-		);
+		// slots without a row keep what was loaded
+		const patchList = (suffix: string, field: "Title" | "Image") => {
+			const loaded = skinJson.FormulaTokens[getDefaultFncKey(suffix)]
+				.split(";")
+				.map((s: string) => s.trim());
+			const list = [...loaded];
+			for (const up of skinJson.Upgrades) {
+				const slot = upgradeSlot(up, schema) - 1;
+				const value = up[field] ?? "";
+				if (slot >= 0 && value !== (loaded[slot] ?? "")) list[slot] = value;
+			}
+			return list.join("; ").replace(/[;\s]+$/, "");
+		};
 
 		return {
 			costStr: costs.join("; "),
-			upgradeStr: upgrades.join("; "),
-			iconStr: icons.join("; "),
-			detStr,
+			upgradeStr: patchList("UPGRADE", "Title"),
+			iconStr: patchList("UPGRADEICON", "Image"),
+			detStr: getFncValue(
+				skinJson.FormulaTokens,
+				"DETECTION",
+				skinJson.VariantPrefix,
+			)!.trimEnd(),
 		};
 	};
 

@@ -145,6 +145,19 @@ export function resolveBranchSpec(
 	return branchMap[clean] ?? branchMap[clean.replace(/\s+/g, "")] ?? clean;
 }
 
+/** Slot of an upgrade in `;` lists. Rows can skip or repeat levels so their order is not it. */
+export function upgradeSlot(
+	upgrade: { Level?: number | string },
+	schema: string[] | null,
+): number {
+	const level = upgrade.Level ?? 0;
+	return getSchemaIndex(
+		schema,
+		parseLevelNumber(level),
+		parseLevelBranch(level),
+	);
+}
+
 export function parseLevelNumber(level: number | string): number {
 	const parsed = typeof level === "number" ? level : parseInt(level, 10);
 	return Number.isFinite(parsed) ? parsed : 0;
