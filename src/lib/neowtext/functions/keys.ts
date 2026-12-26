@@ -69,17 +69,6 @@ export function getDefaultFncKey(
 		: `$${pre}-${suffix}$`;
 }
 
-export function getVariantFncKey(
-	tokens: Record<string, string>,
-	variantPrefix: string | undefined,
-	suffix: string,
-): string {
-	for (const key of getFncKeys(suffix, variantPrefix)) {
-		if (tokens[key] !== undefined) return key;
-	}
-	return getDefaultFncKey(suffix, variantPrefix);
-}
-
 export function getCostKeys(variantPrefix?: string): string[] {
 	const keys: string[] = [];
 	if (variantPrefix) {

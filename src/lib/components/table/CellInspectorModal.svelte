@@ -146,66 +146,61 @@
 					onchange={(e) => writeCell(header, e.currentTarget.value)}
 				/>
 			</label>
-			{#if arrays.length || scalars.length || inputs.length || formulas.length}
-				{#each formulas as v (v.token)}
-					<label class="inspect-row">
-						<span class="inspect-label" title={v.token}>{v.token}</span>
-						<input
-							class="input compact min-w-0 font-mono"
-							value={v.kind === "ref" ? v.def : stripRefs(v.def)}
-							{disabled}
-							onchange={(e) => writeVar(v.token, e.currentTarget.value)}
-						/>
-					</label>
-				{/each}
+			{#each formulas as v (v.token)}
+				<label class="inspect-row">
+					<span class="inspect-label" title={v.token}>{v.token}</span>
+					<input
+						class="input compact min-w-0 font-mono"
+						value={v.kind === "ref" ? v.def : stripRefs(v.def)}
+						{disabled}
+						onchange={(e) => writeVar(v.token, e.currentTarget.value)}
+					/>
+				</label>
+			{/each}
 
-				{#each scalars as v (v.token)}
-					<label class="inspect-row">
-						<span class="inspect-label" title={v.token}>{v.token}</span>
+			{#each scalars as v (v.token)}
+				<label class="inspect-row">
+					<span class="inspect-label" title={v.token}>{v.token}</span>
+					<input
+						class="input compact min-w-0"
+						inputmode="decimal"
+						value={stripRefs(v.def)}
+						{disabled}
+						onchange={(e) => writeVar(v.token, e.currentTarget.value)}
+					/>
+				</label>
+			{/each}
+
+			{#each arrays as v (v.token)}
+				<div class="inspect-group">{varLabel(v.token, v.pin)}</div>
+				{#each v.parts ?? [] as part, i (`${v.token}:${i}`)}
+					<label class={["inspect-row", i === v.slot && "current"]}>
+						<span class="inspect-label" title={v.slotLabels?.[i] ?? String(i)}>
+							{v.slotLabels?.[i] ?? i}
+						</span>
 						<input
 							class="input compact min-w-0"
 							inputmode="decimal"
-							value={stripRefs(v.def)}
+							value={part}
 							{disabled}
-							onchange={(e) => writeVar(v.token, e.currentTarget.value)}
+							onchange={(e) =>
+								writeArraySlot(v.token, i, e.currentTarget.value)}
 						/>
 					</label>
 				{/each}
+			{/each}
 
-				{#each arrays as v (v.token)}
-					<div class="inspect-group">{varLabel(v.token, v.pin)}</div>
-					{#each v.parts ?? [] as part, i (`${v.token}:${i}`)}
-						<label class={["inspect-row", i === v.slot && "current"]}>
-							<span
-								class="inspect-label"
-								title={v.slotLabels?.[i] ?? String(i)}
-							>
-								{v.slotLabels?.[i] ?? i}
-							</span>
-							<input
-								class="input compact min-w-0"
-								inputmode="decimal"
-								value={part}
-								{disabled}
-								onchange={(e) =>
-									writeArraySlot(v.token, i, e.currentTarget.value)}
-							/>
-						</label>
-					{/each}
-				{/each}
-
-				{#each inputs as input (input)}
-					<label class="inspect-row">
-						<span class="inspect-label" title={input}>{input}</span>
-						<input
-							class="input compact min-w-0"
-							value={inputRaw(input)}
-							{disabled}
-							onchange={(e) => commit(input, e.currentTarget.value)}
-						/>
-					</label>
-				{/each}
-			{/if}
+			{#each inputs as input (input)}
+				<label class="inspect-row">
+					<span class="inspect-label" title={input}>{input}</span>
+					<input
+						class="input compact min-w-0"
+						value={inputRaw(input)}
+						{disabled}
+						onchange={(e) => commit(input, e.currentTarget.value)}
+					/>
+				</label>
+			{/each}
 		</div>
 	</div>
 </Modal>

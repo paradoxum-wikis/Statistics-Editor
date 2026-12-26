@@ -1,14 +1,7 @@
 import { settingsStore } from "#lib/stores/settings.svelte.js";
-import { normalizeColumnKey, stripRefs } from "./columnId.js";
+import { stripRefs } from "./columnId.js";
 
-export {
-	stripRefs,
-	normalizeColumnKey,
-	findColumnKey,
-	getColumn,
-	putColumn,
-	columnKeysEqual,
-} from "./columnId.js";
+export { stripRefs, normalizeColumnKey, columnKeysEqual } from "./columnId.js";
 
 /**
  * Parses a string or number into a number.
@@ -28,16 +21,6 @@ export function parseNumeric(v: string | number): number {
 export function formatNumber(n: number): string {
 	if (!Number.isFinite(n)) return String(n);
 	return n.toLocaleString("en-US", { maximumFractionDigits: 10 });
-}
-
-/**
- * Round formula results to 2dp/10dp before row store / chaining
- */
-export function wikiRound(
-	n: number,
-	fullPrecision = settingsStore.fullPrecision,
-): number {
-	return Number(n.toFixed(fullPrecision ? 10 : 2));
 }
 
 /**
@@ -68,69 +51,6 @@ export function formatValue(v: unknown): string {
 	if (typeof v === "boolean") return v ? "true" : "false";
 	if (typeof v === "string") return stripRefs(v);
 	return JSON.stringify(v);
-}
-
-export const ROF_KEYS = [
-	"$FNC-ROFBUG-2019$",
-	"$FNC-ROFBUG-2020$",
-	"$FNC-ROFBUG-2022$",
-	"$FNC-ROFBUG$",
-];
-
-/**
- * Returns the Rate of Fire Bug version and columns from the given tokens.
- */
-export function getRofBugVer(
-	tokens: Record<string, string> | undefined | null,
-) {
-	let type = "$FNC-ROFBUG-2022$";
-	let colsStr = "";
-
-	if (tokens) {
-		for (const key of Object.keys(tokens)) {
-			if (ROF_KEYS.includes(key)) {
-				colsStr = tokens[key];
-				type = key;
-			}
-		}
-	}
-
-	return {
-		type,
-		cols: colsStr
-			? colsStr
-					.split(";")
-					.map((s) => normalizeColumnKey(s))
-					.filter(Boolean)
-			: [],
-	};
-}
-
-/**
- * Formats with ROF bug into account
- */
-export function applyRofBug(
-	seconds: number,
-	type: string = "$FNC-ROFBUG-2022$",
-): number {
-	if (isNaN(seconds) || seconds <= 0) return seconds;
-
-	const norm = type.replace(/^\$?FNC-?/, "").replace(/\$$/, "");
-	if (norm === "ROFBUG-2019") {
-		return Math.round((seconds + 0.05) * 1000) / 1000;
-	}
-
-	if (norm === "ROFBUG-2020") {
-		return Math.round((seconds + 0.03) * 1000) / 1000;
-	}
-
-	const raw_frames = seconds * 60;
-	const frames =
-		Math.abs(raw_frames - Math.round(raw_frames)) < 1e-9
-			? Math.round(raw_frames) + 1.5
-			: Math.ceil(raw_frames) + 1;
-	// return frames / 60; // TODO: look into this later
-	return Math.round((frames / 60) * 1000) / 1000;
 }
 
 /**

@@ -43,24 +43,6 @@ export function mkCellKey(
 	return `${skin}:${tableIdx}:${rowIdx}:${header}`;
 }
 
-export function parseCellKey(
-	key: string,
-): { skin: string; tableIdx: number; rowIdx: number; header: string } | null {
-	const i1 = key.indexOf(":");
-	const i2 = key.indexOf(":", i1 + 1);
-	const i3 = key.indexOf(":", i2 + 1);
-	if (i1 < 0 || i2 < 0 || i3 < 0) return null;
-	const tableIdx = Number(key.slice(i1 + 1, i2));
-	const rowIdx = Number(key.slice(i2 + 1, i3));
-	if (!Number.isFinite(tableIdx) || !Number.isFinite(rowIdx)) return null;
-	return {
-		skin: key.slice(0, i1),
-		tableIdx,
-		rowIdx,
-		header: key.slice(i3 + 1),
-	};
-}
-
 function parseSeDiffPayload(raw: string): Record<string, unknown> {
 	try {
 		const parsed: unknown = JSON.parse(raw.trim());

@@ -1,5 +1,5 @@
 import { parseNumeric, stripRefs } from "#lib/utils/format.js";
-import { getFncValue, getVariantFncKey } from "./keys";
+import { getFncValue } from "./keys";
 
 export function parseSchema(schemaStr: string | undefined): string[] | null {
 	if (!schemaStr) return null;
@@ -101,37 +101,20 @@ export function buildBranchMap(
 	tokens: Record<string, string>,
 	variantPrefix?: string,
 ): Record<string, string> {
-	const schemaStr = getFncValue(tokens, "SCHEMA");
-	if (!schemaStr) return {};
-
-	const schema = schemaStr
+	const [, ...letters] = schemaBranches(
+		parseSchema(getFncValue(tokens, "SCHEMA")),
+	);
+	const names = (getFncValue(tokens, "BRANCH", variantPrefix) || "")
 		.split(";")
 		.map((s) => s.trim())
 		.filter(Boolean);
-	const trunkLetter = schema[0] || "N";
 
-	const seen = new Set<string>();
-	const branchLetters: string[] = [];
-	for (const letter of schema) {
-		if (letter !== trunkLetter && !seen.has(letter)) {
-			seen.add(letter);
-			branchLetters.push(letter);
-		}
-	}
-
-	const branchKey = getVariantFncKey(tokens, variantPrefix, "BRANCH");
 	const branchMap: Record<string, string> = {};
-	const branchNames = (tokens[branchKey] || "")
-		.split(";")
-		.map((s) => s.trim())
-		.filter(Boolean);
-
-	branchNames.forEach((name, i) => {
-		const letter = branchLetters[i];
-		if (!letter) return;
-		branchMap[name] = letter;
-		branchMap[name.replace(/\s+/g, "")] = letter;
-	});
+	for (const [i, letter] of letters.entries()) {
+		if (!names[i]) break;
+		branchMap[names[i]] = letter;
+		branchMap[names[i].replace(/\s+/g, "")] = letter;
+	}
 
 	return branchMap;
 }
