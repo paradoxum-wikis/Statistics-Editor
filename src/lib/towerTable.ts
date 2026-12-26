@@ -107,8 +107,8 @@ export function shownPage(tower: Tower, edit?: EditCell): EnginePage {
 }
 
 export function formulaErrors(text: string): string[] {
-	return evaluate(stripDirectives(text)).warnings.map((warning) =>
-		warning.replace("'''Neowbunto''': ", ""),
+	return evaluate(stripDirectives(text)).warnings.map(({ message }) =>
+		message.replace("'''Neowbunto''': ", ""),
 	);
 }
 

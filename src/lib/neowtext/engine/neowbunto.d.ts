@@ -5,9 +5,16 @@ export type EngineTable = {
 	rof?: string[][];
 };
 
+export type EngineWarning = {
+	message: string;
+	name: string;
+	/** shown as text since it does not read as a formula */
+	text?: boolean;
+};
+
 export type EnginePage = {
 	tables: EngineTable[];
-	warnings: string[];
+	warnings: EngineWarning[];
 };
 
 export default function neowbunto(mw: object): {

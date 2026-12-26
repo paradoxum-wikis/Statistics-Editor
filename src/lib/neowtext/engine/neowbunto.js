@@ -1,4 +1,4 @@
-// https://github.com/paradoxum-wikis/neowbunto/commit/bd1bda4bece16e7aa8cf065c0853e910c1d53073
+// https://github.com/paradoxum-wikis/neowbunto/commit/8655fed87bcdfd3c3d6ffa4289308f50d0b07e20
 // @ts-nocheck
 // nil is undefined and several results are one JS array
 // each char of a string is one UTF-8 byte so lengths and order match Lua
@@ -1221,7 +1221,6 @@ export default function neowbunto(host) {
 					};
 					let build_config;
 					build_config = (vars$6, prefix$3) => {
-						let $1;
 						let prefix0 =
 							prefix$3 !== undefined && prefix$3 !== false ? prefix$3 : "";
 						let schema_key = get_var_key(vars$6, prefix0, "FNC-", "SCHEMA");
@@ -1229,17 +1228,6 @@ export default function neowbunto(host) {
 						return new Table()
 							.set("vars", vars$6)
 							.set("prefix", prefix0)
-							.set(
-								"costs",
-								parse_number_list(
-									($1 = index(
-										vars$6,
-										get_var_key(vars$6, prefix0, "FNC-", "COST"),
-									)) !== undefined && $1 !== false
-										? $1
-										: "",
-								),
-							)
 							.set("schema", schema$1)
 							.set("branch-map", build_branch_map(vars$6, prefix0))
 							.set("formula-env", formula_env(vars$6));
@@ -1317,8 +1305,8 @@ export default function neowbunto(host) {
 					let each_line;
 					each_line = (text$4) => {
 						let pos$2 = 1;
-						let _235_;
-						_235_ = () => {
+						let _236_;
+						_236_ = () => {
 							if (pos$2 !== undefined && pos$2 !== false) {
 								let nl$1 = string_find_first(self(text$4), "\x0a", pos$2, true);
 								let line = string_sub(
@@ -1335,11 +1323,11 @@ export default function neowbunto(host) {
 								return undefined;
 							}
 						};
-						return _235_;
+						return _236_;
 					};
 					let failed = new Table();
 					let warn_21;
-					warn_21 = (name$7, reason, ctx) => {
+					warn_21 = (name$7, reason, ctx, _3ftext) => {
 						let $1, $2;
 						if (!(($1 = index(failed, name$7)) !== undefined && $1 !== false)) {
 							setIndex(failed, name$7, true);
@@ -1352,10 +1340,7 @@ export default function neowbunto(host) {
 							} else {
 								place = "";
 							}
-							return field(
-								mw,
-								"addWarning",
-							)(
+							return field(mw, "addWarning")(
 								"'''Neowbunto''': " +
 									text(
 										first(
@@ -1372,6 +1357,8 @@ export default function neowbunto(host) {
 											),
 										),
 									),
+								name$7,
+								_3ftext,
 							);
 						} else {
 							return undefined;
@@ -1635,7 +1622,25 @@ export default function neowbunto(host) {
 					};
 					let eval_var_name;
 					eval_var_name = (name$10, ctx$2) => {
-						let $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12;
+						let $1,
+							$2,
+							$3,
+							$4,
+							$5,
+							$6,
+							$7,
+							$8,
+							$9,
+							$10,
+							$11,
+							$12,
+							$13,
+							$14,
+							$15,
+							$16,
+							$17,
+							$18,
+							$19;
 						let ast = index(field(ctx$2, "parse-cache"), name$10);
 						let ok$1, res;
 						if (ast !== undefined && ast !== false) {
@@ -1683,7 +1688,56 @@ export default function neowbunto(host) {
 						} else {
 							let msg = string_gsub_first(self(res), "^[^\x0a']-:%d+: ", "");
 							let reason$1 = string_gsub_first(msg, "^%l+: ", "");
-							return warn_21(name$10, reason$1, ctx$2);
+							let body$3 = index(field(ctx$2, "formula-env"), name$10);
+							let paste_3f =
+								($15 =
+									($14 =
+										body$3 !== undefined && body$3 !== false
+											? !(
+													($13 = field(
+														field(ctx$2, "vars"),
+														"$FNC-STRICT$",
+													)) !== undefined && $13 !== false
+												)
+											: body$3) !== undefined && $14 !== false
+										? !(
+												string_find_first(self(body$3), ";", 1, true) !==
+												undefined
+											)
+										: $14) !== undefined && $15 !== false
+									? !(
+											($16 = field(parser, "mw-expr-body?")(body$3)) !==
+												undefined && $16 !== false
+										)
+									: $15;
+							let text_3f =
+								($19 =
+									($17 =
+										paste_3f !== undefined && paste_3f !== false
+											? index(field(ctx$2, "parse-cache"), name$10) ===
+												undefined
+											: paste_3f) !== undefined && $17 !== false
+										? ($18 =
+												string_find_first(msg, "^lexer: ") ??
+												string_find_first(msg, "^parser: unexpected token")) !==
+												undefined && $18 !== false
+											? $18
+											: string_find_first(msg, "^parser: empty formula")
+										: $17) !== undefined && $19 !== false
+									? true
+									: $19;
+							if (!(
+								paste_3f !== undefined &&
+								paste_3f !== false &&
+								first(next(field(ctx$2, "row"))) === undefined
+							)) {
+								warn_21(name$10, reason$1, ctx$2, text_3f);
+							}
+							if (paste_3f !== undefined && paste_3f !== false) {
+								return body$3;
+							} else {
+								return undefined;
+							}
 						}
 					};
 					let gsub_dollars;
@@ -1733,7 +1787,7 @@ export default function neowbunto(host) {
 						) {
 							return warn_21(name$12, "refers back to itself", xd_ctx);
 						} else {
-							let r$1 = first(eval_var_name(name$12, xd_ctx));
+							let r$1 = eval_var_name(name$12, xd_ctx);
 							if (type(r$1) !== "string") {
 								return r$1 !== undefined && r$1 !== false
 									? fmt(r$1, field(xd_ctx, "pattern"))
@@ -1787,13 +1841,13 @@ export default function neowbunto(host) {
 							table_concat(cells, "||", 1, n$3),
 							formula_env$3,
 						);
-						let _253_;
+						let _256_;
 						if (string_find_first(self(row), "^[-+}]") !== undefined) {
-							_253_ = "| ";
+							_256_ = "| ";
 						} else {
-							_253_ = "|";
+							_256_ = "|";
 						}
-						return text(_253_) + text(row);
+						return text(_256_) + text(row);
 					};
 					let new_toggle_builder;
 					new_toggle_builder = (_3fseed) => {
@@ -1827,10 +1881,6 @@ export default function neowbunto(host) {
 					let tab_ctx;
 					tab_ctx = (cfg$1, prefix$5, parse_cache, frame, page_cache) => {
 						let vars$8 = field(cfg$1, "vars");
-						let costs = index(
-							vars$8,
-							field(config$1, "get-var-key")(vars$8, prefix$5, "FNC-", "COST"),
-						);
 						return new Table()
 							.set("row", new Table())
 							.set("level", 0)
@@ -1849,13 +1899,6 @@ export default function neowbunto(host) {
 							.set(
 								"branch-map",
 								field(config$1, "build-branch-map")(vars$8, prefix$5),
-							)
-							.set(
-								"costs",
-								field(
-									config$1,
-									"parse-number-list",
-								)(costs !== undefined && costs !== false ? costs : ""),
 							)
 							.set(
 								"schema",
@@ -2057,11 +2100,11 @@ export default function neowbunto(host) {
 										let h_key = index(header_keys, col_idx);
 										if (h$1 === "Level") {
 											{
-												let _let_271_ = field(
+												let _let_274_ = field(
 													wikitable,
 													"parse-level-keys",
 												)(...results(field(wikitable, "split-attrs")(cell$1)));
-												let key$3 = index(_let_271_, 1);
+												let key$3 = index(_let_274_, 1);
 												level =
 													($4 =
 														tonumber(key$3) ??
@@ -2224,8 +2267,8 @@ export default function neowbunto(host) {
 					finalize_output = (o, ctx$6) => {
 						let uses = new Table();
 						let named = new Table();
-						let _287_;
-						_287_ = (name$15) => {
+						let _290_;
+						_290_ = (name$15) => {
 							let $1;
 							setIndex(
 								uses,
@@ -2238,11 +2281,11 @@ export default function neowbunto(host) {
 							);
 							return undefined;
 						};
-						gsub_dollars(o, field(ctx$6, "formula-env"), _287_);
-						let _288_;
-						_288_ = (name$16) => {
+						gsub_dollars(o, field(ctx$6, "formula-env"), _290_);
+						let _291_;
+						_291_ = (name$16) => {
 							let $1, $2, $3, $4, $5, $6, $7;
-							let r$2 = first(eval_var_name(name$16, ctx$6));
+							let r$2 = eval_var_name(name$16, ctx$6);
 							if (r$2 === undefined) {
 								if (string_find_first(self(name$16), "^FNC%-") !== undefined) {
 									return "";
@@ -2253,7 +2296,7 @@ export default function neowbunto(host) {
 								if (type(r$2) === "number") {
 									return fmt(r$2);
 								} else {
-									let attrs$3, body$3;
+									let attrs$3, body$4;
 									if (gt(index(uses, name$16), 1)) {
 										$1 = string_match(
 											self(r$2),
@@ -2262,12 +2305,12 @@ export default function neowbunto(host) {
 										$2 = nth($1, 0);
 										$3 = nth($1, 1);
 										attrs$3 = $2;
-										body$3 = $3;
+										body$4 = $3;
 									} else {
 										$4 = undefined;
 										$5 = undefined;
 										attrs$3 = $4;
-										body$3 = $5;
+										body$4 = $5;
 									}
 									if (attrs$3 !== undefined && attrs$3 !== false) {
 										let group = get_attr(attrs$3, "group");
@@ -2297,7 +2340,7 @@ export default function neowbunto(host) {
 											return tag + "/>";
 										} else {
 											setIndex(named, name$16, true);
-											return tag + ">" + text(body$3) + "</ref>";
+											return tag + ">" + text(body$4) + "</ref>";
 										}
 									} else {
 										if (string_find_first(r$2, "$", 1, true) !== undefined) {
@@ -2309,7 +2352,7 @@ export default function neowbunto(host) {
 								}
 							}
 						};
-						return gsub_dollars(o, field(ctx$6, "formula-env"), _288_);
+						return gsub_dollars(o, field(ctx$6, "formula-env"), _291_);
 					};
 					let finish;
 					finish = (text$8, ctx$7) => {
@@ -2436,8 +2479,8 @@ export default function neowbunto(host) {
 									listOf([undefined, ctx_n$1, ctx_r$1]),
 								);
 							}
-							let _let_303_ = index(tabs0, prefix$7);
-							let ctx$8 = index(_let_303_, 1);
+							let _let_306_ = index(tabs0, prefix$7);
+							let ctx$8 = index(_let_306_, 1);
 							enter_table_21(ctx$8, ast$2, field(ctx$8, "row"));
 							name_headers_21(ast$2, ctx$8, cfg$4);
 						}
@@ -2447,9 +2490,9 @@ export default function neowbunto(host) {
 							i$4++
 						) {
 							table_insert(result, index(pres, i$4));
-							let _let_304_ = index(tabs0, index(prefixes, i$4));
-							let ctx_n$2 = index(_let_304_, 1);
-							let ctx_r$2 = index(_let_304_, 2);
+							let _let_307_ = index(tabs0, index(prefixes, i$4));
+							let ctx_n$2 = index(_let_307_, 1);
+							let ctx_r$2 = index(_let_307_, 2);
 							table_insert(
 								result,
 								process_table(
@@ -2549,10 +2592,10 @@ export default function neowbunto(host) {
 						);
 						let cfg$6 = nth($2, 0),
 							is_fse$4 = nth($2, 1);
-						let body$4 = strip_var_blocks(content$4);
+						let body$5 = strip_var_blocks(content$4);
 						let has_rof = first(next(field(cfg$6, "rof-cols")));
 						let builder$6 = new_toggle_builder(field(opts, "seed"));
-						let out$7 = build_out(body$4, cfg$6, frame$3, builder$6);
+						let out$7 = build_out(body$5, cfg$6, frame$3, builder$6);
 						let fse_3f =
 							is_fse$4 !== undefined && is_fse$4 !== false
 								? is_fse$4
@@ -2865,14 +2908,14 @@ export default function neowbunto(host) {
 								) {
 									return "$" + text(name$22) + "$";
 								} else {
-									let body$5 = index(var_env, base$4);
-									if (body$5 === undefined) {
+									let body$6 = index(var_env, base$4);
+									if (body$6 === undefined) {
 										error("undefined variable: $" + text(base$4) + "$");
 									}
 									if (
-										string_find_first(self(body$5), ";", 1, true) !==
+										string_find_first(self(body$6), ";", 1, true) !==
 											undefined ||
-										(($3 = mw_expr_body_3f(body$5)) !== undefined &&
+										(($3 = mw_expr_body_3f(body$6)) !== undefined &&
 											$3 !== false)
 									) {
 										return "$" + text(name$22) + "$";
@@ -2884,7 +2927,7 @@ export default function neowbunto(host) {
 											error(cycle_message(stack$4, base$4));
 										}
 										stack_push(stack$4, base$4);
-										let out$8 = expand_user_macros(body$5, var_env, stack$4);
+										let out$8 = expand_user_macros(body$6, var_env, stack$4);
 										stack_pop(stack$4);
 										return out$8;
 									}
@@ -4048,14 +4091,12 @@ export default function neowbunto(host) {
 						}
 					};
 					let sum_series;
-					sum_series = (costs$1, level$3, branch$2, schema$3) => {
+					sum_series = (costs, level$3, branch$2, schema$3) => {
 						let $1, $2, $3;
 						let lvl$2 = tonumber(level$3) ?? 0;
 						if (!(schema$3 !== undefined && schema$3 !== false)) {
 							let cs =
-								costs$1 !== undefined && costs$1 !== false
-									? costs$1
-									: new Table();
+								costs !== undefined && costs !== false ? costs : new Table();
 							let total$1 = 0;
 							let i$14 = 1;
 							while (index(cs, i$14) !== undefined && i$14 - 1 <= lvl$2) {
@@ -4087,7 +4128,7 @@ export default function neowbunto(host) {
 								i$15++
 							) {
 								let cost =
-									($2 = index(costs$1, i$15)) !== undefined && $2 !== false
+									($2 = index(costs, i$15)) !== undefined && $2 !== false
 										? $2
 										: 0;
 								if (letter$2 === trunk$2) {
@@ -4479,9 +4520,9 @@ export default function neowbunto(host) {
 					let expand_inline_expr;
 					expand_inline_expr = (text$11, ctx$20) => {
 						let _193_;
-						_193_ = (body$6) => {
+						_193_ = (body$7) => {
 							let $1, $2;
-							$1 = pcall(materialize_expr_body, body$6, ctx$20);
+							$1 = pcall(materialize_expr_body, body$7, ctx$20);
 							let ok$5 = nth($1, 0),
 								expr$2 = nth($1, 1);
 							return index(
@@ -4491,7 +4532,7 @@ export default function neowbunto(host) {
 										ok$5 !== undefined && ok$5 !== false ? expr$2 : ok$5) !==
 										undefined && $2 !== false
 										? $2
-										: body$6,
+										: body$7,
 								),
 								1,
 							);
@@ -4794,8 +4835,27 @@ export default function neowbunto(host) {
 						}
 					});
 					setIndex(node_handlers, "intrinsic", (ctx$33, node$7) => {
+						let $1;
 						let case_212_ = index(node$7, 2);
 						if (case_212_ === "totalprice") {
+							if (!(
+								($1 = field(ctx$33, "costs")) !== undefined && $1 !== false
+							)) {
+								let key$7 = field(config$3, "get-var-key")(
+									field(ctx$33, "vars"),
+									field(ctx$33, "prefix"),
+									"FNC-",
+									"COST",
+								);
+								setIndex(
+									ctx$33,
+									"costs",
+									field(
+										config$3,
+										"parse-number-list",
+									)(index(field(ctx$33, "vars"), key$7)),
+								);
+							}
 							return sum_series(
 								field(ctx$33, "costs"),
 								field(ctx$33, "level"),
@@ -4813,10 +4873,10 @@ export default function neowbunto(host) {
 							}
 						}
 					});
-					setIndex(node_handlers, "array", (ctx$34, _214_) => {
+					setIndex(node_handlers, "array", (ctx$34, _215_) => {
 						let $1;
-						let _$25 = index(_214_, 1);
-						let elements = index(_214_, 2);
+						let _$25 = index(_215_, 1);
+						let elements = index(_215_, 2);
 						return ($1 = index(
 							elements,
 							array_index(
@@ -4847,11 +4907,11 @@ export default function neowbunto(host) {
 								"$ (config keys are not formula-evaluable)",
 						);
 					});
-					let _215_;
-					_215_ = (ctx$37, node$12) => {
+					let _216_;
+					_216_ = (ctx$37, node$12) => {
 						return index(node_handlers, index(node$12, 1))(ctx$37, node$12);
 					};
-					eval_node = _215_;
+					eval_node = _216_;
 					return new Table()
 						.set("eval-node", eval_node)
 						.set("cache-get", cache_get)
@@ -5304,11 +5364,11 @@ export default function neowbunto(host) {
 						.set("find-table-spans", find_table_spans);
 				});
 				const require$tablecache = once(() => {
-					let _local_216_ = require$wikitable();
-					let parse_level_keys$1 = field(_local_216_, "parse-level-keys");
-					let split_attrs$1 = field(_local_216_, "split-attrs");
-					let scrape_number$2 = field(_local_216_, "scrape-number");
-					let trim$5 = field(_local_216_, "trim");
+					let _local_217_ = require$wikitable();
+					let parse_level_keys$1 = field(_local_217_, "parse-level-keys");
+					let split_attrs$1 = field(_local_217_, "split-attrs");
+					let scrape_number$2 = field(_local_217_, "scrape-number");
+					let trim$5 = field(_local_217_, "trim");
 					let rof_bug;
 					rof_bug = (n$17, offset) => {
 						if (le(n$17, 0)) {
@@ -5345,12 +5405,12 @@ export default function neowbunto(host) {
 					};
 					let coerce_cell;
 					coerce_cell = (cell$5) => {
-						let or_220_ = tonumber(cell$5);
-						if (!(or_220_ !== undefined && or_220_ !== false)) {
+						let or_221_ = tonumber(cell$5);
+						if (!(or_221_ !== undefined && or_221_ !== false)) {
 							let text$15 = strip_html(...results(split_attrs$1(cell$5)));
-							or_220_ = tonumber(text$15) ?? text$15;
+							or_221_ = tonumber(text$15) ?? text$15;
 						}
-						return or_220_;
+						return or_221_;
 					};
 					let set_row_field;
 					set_row_field = (row$12, header$1, stripped$1, value$4) => {
@@ -5451,7 +5511,7 @@ export default function neowbunto(host) {
 									i$22 >= $end;
 									i$22 += -1
 								) {
-									let key$7 = index(keys$3, i$22);
+									let key$8 = index(keys$3, i$22);
 									let entry$1;
 									if (i$22 === 1) {
 										entry$1 = row$13;
@@ -5467,10 +5527,10 @@ export default function neowbunto(host) {
 										}
 										entry$1 = tbl_21_$4;
 									}
-									if (type(key$7) === "number") {
-										setIndex(entry$1, "Level", key$7);
+									if (type(key$8) === "number") {
+										setIndex(entry$1, "Level", key$8);
 									}
-									setIndex(cache$1, key$7, entry$1);
+									setIndex(cache$1, key$8, entry$1);
 								}
 							}
 						}
@@ -5608,8 +5668,8 @@ export default function neowbunto(host) {
 				});
 				render = require$render();
 				const require$init = once(() => {
-					let _local_308_ = require$render();
-					let render_page$1 = field(_local_308_, "render-page");
+					let _local_311_ = require$render();
+					let render_page$1 = field(_local_311_, "render-page");
 					let trim$6;
 					trim$6 = (s$32) => {
 						return first(
@@ -5649,21 +5709,21 @@ export default function neowbunto(host) {
 					prepare_content = (raw$23) => {
 						let $1, $2;
 						let unstrip;
-						let or_311_ =
+						let or_314_ =
 							($2 =
 								($1 = mw) !== undefined && $1 !== false
 									? field(mw, "text")
 									: $1) !== undefined && $2 !== false
 								? field(field(mw, "text"), "unstripNoWiki")
 								: $2;
-						if (!(or_311_ !== undefined && or_311_ !== false)) {
-							let _312_;
-							_312_ = (x) => {
+						if (!(or_314_ !== undefined && or_314_ !== false)) {
+							let _315_;
+							_315_ = (x) => {
 								return x;
 							};
-							or_311_ = _312_;
+							or_314_ = _315_;
 						}
-						unstrip = or_311_;
+						unstrip = or_314_;
 						let text$16 = first(
 							unstrip(raw$23 !== undefined && raw$23 !== false ? raw$23 : ""),
 						);
@@ -5701,10 +5761,10 @@ export default function neowbunto(host) {
 						.set("content-arg", content_arg)
 						.set("prepare-content", prepare_content);
 				});
-				let _local_315_ = require$init();
-				let prepare_content$1 = field(_local_315_, "prepare-content");
-				let _local_316_ = require$wikitable();
-				let split_attrs$2 = field(_local_316_, "split-attrs");
+				let _local_318_ = require$init();
+				let prepare_content$1 = field(_local_318_, "prepare-content");
+				let _local_319_ = require$wikitable();
+				let split_attrs$2 = field(_local_319_, "split-attrs");
 				let evaluate;
 				evaluate = (text$17, _3fdigits) => {
 					let $1, $2, $3;
@@ -5715,31 +5775,31 @@ export default function neowbunto(host) {
 					let plain$1 = new Table();
 					let bugged = new Table();
 					let builder$7;
-					let _317_;
+					let _320_;
 					if (_3fdigits === 10) {
-						_317_ = "%.10f";
+						_320_ = "%.10f";
 					} else {
-						_317_ = undefined;
+						_320_ = undefined;
 					}
-					let _319_;
-					_319_ = (_$33, value$6, v_rof$3) => {
+					let _322_;
+					_322_ = (_$33, value$6, v_rof$3) => {
 						return listOf([undefined, value$6, v_rof$3]);
 					};
-					let _320_;
-					_320_ = (cells$5, n$19) => {
+					let _323_;
+					_323_ = (cells$5, n$19) => {
 						for (let i$24 = 1, $end = number(n$19); i$24 <= $end; i$24 += 1) {
 							let cell$6 = index(cells$5, i$24);
-							let _321_;
-							_321_ = () => {
+							let _324_;
+							_324_ = () => {
 								if (type(cell$6) === "table") {
 									return cell$6;
 								} else {
 									return listOf([undefined, ...results(split_attrs$2(cell$6))]);
 								}
 							};
-							let _let_322_ = _321_();
-							let value$7 = index(_let_322_, 1);
-							let v_rof$4 = index(_let_322_, 2);
+							let _let_325_ = _324_();
+							let value$7 = index(_let_325_, 1);
+							let v_rof$4 = index(_let_325_, 2);
 							table_insert(plain$1, value$7);
 							table_insert(
 								bugged,
@@ -5749,14 +5809,20 @@ export default function neowbunto(host) {
 						return "";
 					};
 					builder$7 = new Table()
-						.set("pattern", _317_)
-						.set("cell", _319_)
-						.set("row", _320_);
-					let _323_;
-					_323_ = (warning) => {
-						return table_insert(warnings, warning);
+						.set("pattern", _320_)
+						.set("cell", _322_)
+						.set("row", _323_);
+					let _326_;
+					_326_ = (message, name$42, text0) => {
+						return table_insert(
+							warnings,
+							new Table()
+								.set("message", message)
+								.set("name", name$42)
+								.set("text", text0),
+						);
 					};
-					setIndex(mw, "addWarning", _323_);
+					setIndex(mw, "addWarning", _326_);
 					$1 = field(render, "walk-page")(
 						field(render, "strip-var-blocks")(content$7),
 						cfg$9,
@@ -5769,16 +5835,16 @@ export default function neowbunto(host) {
 					let show;
 					show = (s$34, _3fformula_env) => {
 						if (string_find_first(self(s$34), "$", 1, true) !== undefined) {
-							let text0;
+							let text0$1;
 							if (_3fformula_env !== undefined && _3fformula_env !== false) {
-								text0 = field(render, "hide-failed")(s$34, _3fformula_env);
+								text0$1 = field(render, "hide-failed")(s$34, _3fformula_env);
 							} else {
-								text0 = s$34;
+								text0$1 = s$34;
 							}
 							return method(
 								frame$8,
 								"preprocess",
-								field(render, "finish")(text0, ctx$38),
+								field(render, "finish")(text0$1, ctx$38),
 							);
 						} else {
 							return method(frame$8, "preprocess", s$34);
@@ -5787,9 +5853,9 @@ export default function neowbunto(host) {
 					let rows_from;
 					rows_from = (cells$6) => {
 						let at$3 = 0;
-						let _327_;
-						_327_ = (_326_) => {
-							let rows$1 = field(_326_, "rows");
+						let _330_;
+						_330_ = (_329_) => {
+							let rows$1 = field(_329_, "rows");
 							let tbl_26_$4 = new Table();
 							let i_27_$4 = 0;
 							for (
@@ -5827,12 +5893,12 @@ export default function neowbunto(host) {
 							}
 							return tbl_26_$4;
 						};
-						return _327_;
+						return _330_;
 					};
 					field(render, "finish")(page$1, ctx$38);
 					let plain_rows = rows_from(plain$1);
 					let bugged_rows = rows_from(bugged);
-					let _330_;
+					let _333_;
 					{
 						let tbl_26_$5 = new Table();
 						let i_27_$5 = 0;
@@ -5842,7 +5908,7 @@ export default function neowbunto(host) {
 							_$35++
 						) {
 							let val_28_$5;
-							let _331_;
+							let _334_;
 							{
 								let tbl_26_0$1 = new Table();
 								let i_27_0$1 = 0;
@@ -5859,16 +5925,16 @@ export default function neowbunto(host) {
 										setIndex(tbl_26_0$1, i_27_0$1, val_28_0$1);
 									}
 								}
-								_331_ = tbl_26_0$1;
+								_334_ = tbl_26_0$1;
 							}
-							let _333_;
+							let _336_;
 							if (
 								($2 = first(next(field(cfg$9, "rof-cols")))) !== undefined &&
 								$2 !== false
 							) {
-								_333_ = first(bugged_rows(ast$14));
+								_336_ = first(bugged_rows(ast$14));
 							} else {
-								_333_ = undefined;
+								_336_ = undefined;
 							}
 							val_28_$5 = new Table()
 								.set(
@@ -5882,17 +5948,17 @@ export default function neowbunto(host) {
 										),
 									),
 								)
-								.set("headers", _331_)
+								.set("headers", _334_)
 								.set("rows", first(plain_rows(ast$14)))
-								.set("rof", _333_);
+								.set("rof", _336_);
 							if (undefined !== val_28_$5) {
 								i_27_$5 = i_27_$5 + 1;
 								setIndex(tbl_26_$5, i_27_$5, val_28_$5);
 							}
 						}
-						_330_ = tbl_26_$5;
+						_333_ = tbl_26_$5;
 					}
-					return new Table().set("tables", _330_).set("warnings", warnings);
+					return new Table().set("tables", _333_).set("warnings", warnings);
 				};
 				return new Table().set("evaluate", evaluate);
 			})(),
