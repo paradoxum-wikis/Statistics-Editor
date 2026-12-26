@@ -14,13 +14,18 @@ export function parseNumeric(v: string | number): number {
 	return Number(s);
 }
 
+// toLocaleString with options builds a new formatter on every call
+const [upTo2, upTo10] = [2, 10].map(
+	(digits) => new Intl.NumberFormat("en-US", { maximumFractionDigits: digits }),
+);
+
 /**
  * Formats a number with separators.
  * Uses up to 10 significant decimal digits then strips trailing zeros.
  */
 export function formatNumber(n: number): string {
 	if (!Number.isFinite(n)) return String(n);
-	return n.toLocaleString("en-US", { maximumFractionDigits: 10 });
+	return upTo10.format(n);
 }
 
 /**
@@ -33,9 +38,7 @@ export function formatReadOnly(
 	if (v === undefined || v === null || v === "") return "-";
 	const n = typeof v === "number" ? v : parseNumeric(String(v));
 	return Number.isFinite(n)
-		? n.toLocaleString("en-US", {
-				maximumFractionDigits: fullPrecision ? 10 : 2,
-			})
+		? (fullPrecision ? upTo10 : upTo2).format(n)
 		: stripRefs(v);
 }
 
