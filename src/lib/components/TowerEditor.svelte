@@ -22,10 +22,6 @@
 	import { isCustomTower } from "#lib/towerComponents/customTowers.js";
 	import { hasSeDiff } from "#lib/neowtext/directives.js";
 	import { changedValues, collectCompareValues } from "#lib/utils/towah.js";
-	import {
-		getCostKeys,
-		getEffectiveCostKey,
-	} from "#lib/neowtext/functions/index.js";
 	import { editedCell } from "#lib/neowtext/tableCell.js";
 	import TowerDataTable from "./table/TowerDataTable.svelte";
 	import { cellModifier } from "#lib/utils/globalModifier.js";
@@ -121,25 +117,17 @@
 		writeCell(config, rowIdx, header, text);
 	}
 
-	/** A PVP tab writes costs to its own variable */
-	function writeKey(key: string): string {
-		return skin?.isPvp && getCostKeys(skin.variantPrefix).includes(key)
-			? getEffectiveCostKey(tower!.variables, skin.variantPrefix)
-			: key;
-	}
-
 	function writeVar(key: string, value: string) {
 		const v = value.trim();
 		if (disabled || !tower || !v) return;
-		tower.setVariable(writeKey(key), v);
+		tower.setVariable(key, v);
 		towerStore.markDirty();
 	}
 
 	function writeArraySlot(key: string, idx: number, value: string) {
 		const v = value.trim();
 		if (!tower || !v) return;
-		const list = tower.variables[writeKey(key)] ?? tower.variables[key];
-		const parts = list.split(";").map((p) => p.trim());
+		const parts = tower.variables[key].split(";").map((p) => p.trim());
 		while (parts.length <= idx) parts.push("");
 		parts[idx] = v;
 		writeVar(key, parts.join("; "));

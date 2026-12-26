@@ -89,19 +89,3 @@ export function getCostValue(
 	}
 	return undefined;
 }
-
-export function getEffectiveCostKey(
-	tokens: Record<string, string>,
-	variantPrefix?: string,
-): string {
-	const keys = variantPrefix
-		? [`$${variantPrefix}-COST$`, `$FNC-${variantPrefix}-COST$`]
-		: getCostKeys();
-	for (const key of keys) {
-		if (tokens[key] !== undefined) return key;
-	}
-	if (!variantPrefix) return "$COST$";
-	return tokens["$FNC-COST$"] !== undefined
-		? `$FNC-${variantPrefix}-COST$`
-		: `$${variantPrefix}-COST$`;
-}
