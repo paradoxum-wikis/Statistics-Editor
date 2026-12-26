@@ -102,6 +102,10 @@
 		text: string,
 	) {
 		if (disabled) return;
+		if (/\|\}(?!\})|@se-ignore/.test(text)) {
+			toast.error("This text would cut the table off.");
+			return;
+		}
 		table.rows[rowIdx][header] = text.trim();
 		towerStore.markDirty();
 	}
