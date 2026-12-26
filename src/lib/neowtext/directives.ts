@@ -1,5 +1,8 @@
 import { settingsStore } from "#lib/stores/settings.svelte.js";
 
+const SE_IGNORE_BLOCK_RE =
+	/<!--\s*@se-ignore\s*-->[\s\S]*?<!--\s*@\/se-ignore\s*-->/gi;
+
 /**
  * Strips ignore directives:
  *
@@ -9,10 +12,19 @@ import { settingsStore } from "#lib/stores/settings.svelte.js";
  */
 export function stripSeIgnore(text: string): string {
 	return text
-		.replace(/<!--\s*@se-ignore\s*-->[\s\S]*?<!--\s*@\/se-ignore\s*-->/gi, "")
+		.replace(SE_IGNORE_BLOCK_RE, "")
 		.split("\n")
 		.filter((line) => !/<!--\s*@se-ignore\/\s*-->/.test(line))
 		.join("\n");
+}
+
+export const blank = (text: string) => " ".repeat(text.length);
+
+/** Same as {@link stripSeIgnore} but keeps every offset. */
+export function blankSeIgnore(text: string): string {
+	return text
+		.replace(SE_IGNORE_BLOCK_RE, blank)
+		.replace(/^.*<!--\s*@se-ignore\/\s*-->.*$/gm, blank);
 }
 
 const SE_DIFF_INLINE_RE = /<!--\s*@se-diff:(.*?)\s*-->/gis;

@@ -667,6 +667,7 @@ export default class TowerManager {
 					Upgrades: upgrades,
 					Headers: tableData.headers,
 					RawHeaders: tableData.rawHeaders,
+					TableIndex: tableData.index,
 					TableName: tableData.name || "",
 					RawRows: rows,
 					FormulaTokens: formulaTokens,

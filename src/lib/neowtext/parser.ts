@@ -1,8 +1,9 @@
 import { stripRefs, normalizeColumnKey } from "#lib/utils/columnId.js";
 import { wikiTemplateKey, wikiTemplateRe } from "#lib/wikiTemplates/index.js";
-import { stripDirectives } from "./directives";
+import { blank, stripDirectives } from "./directives";
 
 export interface TableData {
+	index: number;
 	name: string;
 	headers: string[];
 	rawHeaders: string[];
@@ -33,6 +34,16 @@ export function createVariableReplacer(variables: Record<string, string>) {
 	const regex = new RegExp(escapedKeys.join("|"), "g");
 
 	return (text: string) => text.replace(regex, (match) => variables[match]);
+}
+
+/** Neowbunto has to find the same ones since tables are matched by position */
+export function findTables(text: string) {
+	return [
+		...text
+			.replace(/<var>[\s\S]*?<\/var>/g, blank)
+			// |}} closes {{Foo|}} and not the table
+			.matchAll(/\{(?=\|)[\s\S]*?\|\}(?!\})/g),
+	];
 }
 
 /**
@@ -120,33 +131,37 @@ export function parseWikitext(content: string): ParsedWikitext {
 
 	const applyVariables = createVariableReplacer(variables);
 	const tabberMatch = text.match(
-		/(?:<div[^>]*class=["'][^"']*mobile-tabber[^"']*["'][^>]*>\s*)?<tabber>([\s\S]*?)<\/tabber>/i,
+		/(?:<div[^>]*class=["'][^"']*mobile-tabber[^"']*["'][^>]*>\s*)?<tabber>([\s\S]*?)<\/tabber>/di,
 	);
 	const luaTabberMatch = extractLuaTabber(text);
 
+	const allTables = findTables(text);
+	const addTab = (tabName: string, start: number, end: number) => {
+		const tables: TableData[] = [];
+		allTables.forEach((match, index) => {
+			if (match.index < start || match.index >= end) return;
+			const table = parseTable(match[0], applyVariables);
+			if (table) tables.push({ index, ...table });
+		});
+		if (tables.length > 0) tabs[tabName] = tables;
+	};
+
 	if (luaTabberMatch.length > 0) {
-		for (const { tabName, tabContent } of luaTabberMatch) {
-			const resolvedTabName = applyVariables(tabName.trim());
-			const tables = parseTables(tabContent.trim(), applyVariables);
-			if (tables.length > 0) tabs[resolvedTabName] = tables;
-		}
+		for (const { tabName, start, end } of luaTabberMatch)
+			addTab(applyVariables(tabName), start, end);
 	} else if (tabberMatch) {
+		let start = tabberMatch.indices![1]![0];
 		for (const part of tabberMatch[1].split("|-|")) {
-			if (!part.trim()) continue;
-
+			const end = start + part.length;
 			const splitIndex = part.indexOf("=");
-			if (splitIndex === -1) continue;
-
-			const tabName = applyVariables(part.substring(0, splitIndex).trim());
-			const tables = parseTables(
-				part.substring(splitIndex + 1).trim(),
-				applyVariables,
-			);
-			if (tables.length > 0) tabs[tabName] = tables;
+			if (splitIndex !== -1) {
+				const tabName = applyVariables(part.substring(0, splitIndex).trim());
+				addTab(tabName, start + splitIndex, end);
+			}
+			start = end + "|-|".length;
 		}
 	} else {
-		const tables = parseTables(text, applyVariables);
-		if (tables.length > 0) tabs["Regular"] = tables;
+		addTab("Regular", 0, text.length);
 	}
 
 	return { variables, tabs };
@@ -154,7 +169,7 @@ export function parseWikitext(content: string): ParsedWikitext {
 
 function extractLuaTabber(
 	text: string,
-): Array<{ tabName: string; tabContent: string }> {
+): Array<{ tabName: string; start: number; end: number }> {
 	const mobileMatch =
 		/<div[^>]*class=["'][^"']*mobile-tabber[^"']*["'][^>]*>/i.exec(text);
 	const searchStart = mobileMatch
@@ -167,20 +182,17 @@ function extractLuaTabber(
 	const template = extractBalancedTemplate(text, absoluteStart);
 	if (!template) return [];
 
-	const content = template
-		.replace(/^\{\{\s*Tabber\b/i, "")
-		.replace(/\}\}\s*$/, "");
-	const lines = content.split("\n");
-	const result: Array<{ tabName: string; tabContent: string }> = [];
+	const nameEnd = /Tabber/i.exec(template)!.index + "Tabber".length;
+	const lines = template.slice(nameEnd, -2).split("\n");
+	const result: Array<{ tabName: string; start: number; end: number }> = [];
 
 	let currentTabName: string | null = null;
-	let currentTabContent: string[] = [];
+	let tabStart = 0;
+	let offset = absoluteStart + nameEnd;
 
 	const pushCurrentTab = () => {
-		if (!currentTabName) return;
-		const joined = currentTabContent.join("\n").trim();
-		if (!joined) return;
-		result.push({ tabName: currentTabName, tabContent: joined });
+		if (currentTabName)
+			result.push({ tabName: currentTabName, start: tabStart, end: offset });
 	};
 
 	for (let i = 0; i < lines.length; i++) {
@@ -208,11 +220,9 @@ function extractLuaTabber(
 		if (isTabName) {
 			pushCurrentTab();
 			currentTabName = value;
-			currentTabContent = [];
-			continue;
+			tabStart = offset + line.length + 1;
 		}
-
-		if (currentTabName) currentTabContent.push(line);
+		offset += line.length + 1;
 	}
 
 	pushCurrentTab();
@@ -256,30 +266,12 @@ function extractTableName(lines: string[]): string {
 }
 
 /**
- * Parses all tables from a block of wikitext content.
- */
-function parseTables(
-	content: string,
-	applyVariables: (text: string) => string,
-): TableData[] {
-	const results: TableData[] = [];
-	const tableRegex = /\{\|[\s\S]*?\|\}/g;
-	let match;
-
-	while ((match = tableRegex.exec(content)) !== null) {
-		const tableData = parseTable(match[0], applyVariables);
-		if (tableData) results.push(tableData);
-	}
-	return results;
-}
-
-/**
  * Parses a single table block (from {| to |}) into headers and rows.
  */
 export function parseTable(
 	tableContent: string,
 	applyVariables: (text: string) => string,
-): TableData | null {
+): Omit<TableData, "index"> | null {
 	const lines = tableContent.split("\n");
 	const name = extractTableName(lines);
 	const headers: string[] = [];

@@ -47,6 +47,7 @@ class SkinData {
 	levels!: Levels;
 	headers: string[] = [];
 	rawHeaders: string[] = [];
+	tableIndex: number;
 	tableName: string = "";
 	rawRows: any[] = [];
 	isPvp: boolean = false;
@@ -121,6 +122,7 @@ class SkinData {
 			this.data.Upgrades = [];
 		}
 
+		this.tableIndex = this.data.TableIndex;
 		if (this.data.TableName) {
 			this.tableName = this.data.TableName;
 		}

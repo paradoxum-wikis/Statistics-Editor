@@ -1,5 +1,6 @@
 import type Tower from "#lib/towerComponents/tower.js";
-import type { TableData } from "./parser";
+import { blankSeIgnore } from "./directives";
+import { findTables, type TableData } from "./parser";
 import { serializeTable, serializeVariables } from "./serializer";
 import {
 	getDefaultFncKey,
@@ -17,8 +18,7 @@ import {
  * Replaces <var> blocks and specific skin tables while preserving other content.
  */
 export function patchWikitext(sourceWikitext: string, tower: Tower): string {
-	let text = patchVariableBlock(sourceWikitext, buildVariablesMap(tower));
-	const allSerializedTables: string[] = [];
+	const serialized: string[] = [];
 
 	for (const skinName of tower.skinNames) {
 		const skin = tower.getSkin(skinName);
@@ -34,7 +34,7 @@ export function patchWikitext(sourceWikitext: string, tower: Tower): string {
 				})
 			: skin.rawRows;
 
-		const primarySerialized = serializeTable({
+		serialized[skin.tableIndex] = serializeTable({
 			Headers: skin.headers,
 			RawHeaders: skin.rawHeaders,
 			RawRows: rowsForSerialization,
@@ -47,34 +47,22 @@ export function patchWikitext(sourceWikitext: string, tower: Tower): string {
 			Name: skin.tableName || "",
 		});
 
-		const ordered = [
-			primarySerialized,
-			...(skin.extraTables ?? []).map((extraTable: TableData) =>
-				serializeExtraTable(extraTable),
-			),
-		];
-
-		const primaryIdx = Number.isFinite(skin.primaryTableIndex)
-			? Math.max(0, Number(skin.primaryTableIndex))
-			: 0;
-
-		if (primaryIdx > 0 && primaryIdx < ordered.length) {
-			const [primary] = ordered.splice(0, 1);
-			ordered.splice(primaryIdx, 0, primary);
-		}
-
-		allSerializedTables.push(...ordered);
+		for (const extraTable of skin.extraTables)
+			serialized[extraTable.index] = serializeExtraTable(extraTable);
 	}
 
-	let tableIndex = 0;
-	text = text.replace(/\{\|[\s\S]*?\|\}/g, (match) => {
-		if (tableIndex < allSerializedTables.length) {
-			return allSerializedTables[tableIndex++];
-		}
-		return match;
+	let text = "";
+	let end = 0;
+	findTables(blankSeIgnore(sourceWikitext)).forEach((match, index) => {
+		if (serialized[index] === undefined) return;
+		text += sourceWikitext.slice(end, match.index) + serialized[index];
+		end = match.index + match[0].length;
 	});
 
-	return text;
+	return patchVariableBlock(
+		text + sourceWikitext.slice(end),
+		buildVariablesMap(tower),
+	);
 }
 
 /**

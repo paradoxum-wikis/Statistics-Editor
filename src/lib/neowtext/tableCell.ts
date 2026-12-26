@@ -36,7 +36,7 @@ export function rewriteCell(
 	header: string,
 	text: string,
 	tokens: Record<string, string>,
-): TableData {
+): Omit<TableData, "index"> {
 	const sources = state.rows.map((row, i) => {
 		const out: Record<string, string | number> = {
 			...row,
