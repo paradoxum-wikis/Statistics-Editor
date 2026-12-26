@@ -112,7 +112,7 @@ $LREF2$ = <ref name="lead2">Collision and [[Splash Damage]] only.</ref>
 |-
 ! Level  !! Ability Cost !! Ability Cooldown !! Health !! Speed !! Targeting Speed Multiplier !! Targeting Speed !! Targeting Slowdown Duration !! Bullet Damage !! Bullet Firerate !! Missile Damage !! Missile Count !! Missile Cooldown !! Missile Burst Cooldown !! Missile Radius !! Range !! Shield Bash Damage !! Shield Bash Cooldown !! Shield Bash Range !! Shield Bash Knockback Force !! Heal Amount !! Heal Cooldown !! Heal Radius !! Mech Damage Bonus !! Weakness Duration !! Weakness Cooldown !! Weakness Radius !! M.A.D Damage !! M.A.D Radius !! Impact Damage !! Impact Radius !! Impact Knockback Force !! Detections !! DPS
 |-
-| 6B || {{Money|5,000}} || 90 || 5,000 || 4 || 0.5 || $TSPD$ || 3 || 15 || 0.1 || 75 || 4 || 5 || 0.2 || 2.5 || 35 || 999 || 1.5 || 8.5 || 35 || 3,000 || 8 || 6 || 10% || 5 || 20 || 4 || 1,250 || 20 || 1,000 || 20 || 40 || Hidden, Lead || $CDPS$<ref>$BDPS$ Bullet DPS + $MDPS$ Missile DPS</ref>
+| 6B || {{Money|5,000}} || 120 || 5,000 || 4 || 0.5 || $TSPD$ || 3 || 15 || 0.1 || 75 || 4 || 5 || 0.2 || 2.5 || 35 || 999 || 1.5 || 8.5 || 35 || 3,000 || 8 || 6 || 10% || 5 || 20 || 4 || 1,250 || 20 || 1,000 || 20 || 40 || Hidden, Lead || $CDPS$<ref>$BDPS$ Bullet DPS + $MDPS$ Missile DPS</ref>
 |}
 <!-- @se-ignore -->
 |-|Levels =

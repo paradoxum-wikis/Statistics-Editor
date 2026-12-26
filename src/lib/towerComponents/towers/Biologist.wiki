@@ -3,8 +3,7 @@ $DPS$ = Damage / Firerate
 $PDPS$ = Poison Damage / Poison Tick
 $CDPS$ = $DPS$ + $PDPS$
 $MDPS$ = $DPS$ * Biologist Stats.Unit Queue
-$MPDPS$ = $PDPS$ * Biologist Stats.Unit Queue
-$MCDPS$ = ($DPS$ + $PDPS$) * Biologist Stats.Unit Queue
+$MCDPS$ = $DPS$ * Biologist Stats.Unit Queue + $PDPS$
 $TED$ = Poison Damage * (Poison Time / Poison Tick)
 $CE$ = $TP$ / DPS
 $MCE$ = $TP$ / Max DPS
@@ -59,13 +58,13 @@ $R$ = $FNC-RECURSION$
 |-
 !Level !! Health !! Damage !! Poison Damage !! Spawnrate !! Firerate !! Poison Tick !! Lifespan !! Range !! Explosion Range !! Poison Time !! Slowdown !! Detections !! Total Elapsed Damage$TREF$ !! DPS !! Max DPS$IREF$ !! Min Cost Efficiency !! Max Cost Efficiency$IREF$
 |-
-| 1 || 100 || 8 || 1 || 20 || 2 || 0.75 || 20 || 14 || 3 || 4.5 || 5% || Lead || $TED$ || $CDPS$<ref>$DPS$ Normal DPS + $PDPS$ Poison DPS</ref> || $MCDPS$<ref>$MDPS$ Normal DPS + $MPDPS$ Poison DPS</ref> || {{Money|$CE$}} || {{Money|$MCE$}}
+| 1 || 100 || 8 || 1 || 20 || 2 || 0.75 || 20 || 14 || 3 || 4.5 || 5% || Lead || $TED$ || $CDPS$<ref>$DPS$ Normal DPS + $PDPS$ Poison DPS</ref> || $MCDPS$<ref>$MDPS$ Normal DPS + $PDPS$ Poison DPS</ref> || {{Money|$CE$}} || {{Money|$MCE$}}
 |-
-| 2 || 200 || 12 || 2 || 20 || 1.8 || 0.75 || 20 || 15.5 || 4 || 4.5 || 7.5% || Lead || $TED$ || $CDPS$<ref>$DPS$ Normal DPS + $PDPS$ Poison DPS</ref> || $MCDPS$<ref>$MDPS$ Normal DPS + $MPDPS$ Poison DPS</ref> || {{Money|$CE$}} || {{Money|$MCE$}}
+| 2 || 200 || 12 || 2 || 20 || 1.8 || 0.75 || 20 || 15.5 || 4 || 4.5 || 7.5% || Lead || $TED$ || $CDPS$<ref>$DPS$ Normal DPS + $PDPS$ Poison DPS</ref> || $MCDPS$<ref>$MDPS$ Normal DPS + $PDPS$ Poison DPS</ref> || {{Money|$CE$}} || {{Money|$MCE$}}
 |-
-| 3 || 400 || 25 || 4 || 20 || 1.8 || 0.6 || 20 || 17 || 4.5 || 4.5 || 7.5% || Lead || $TED$ || $CDPS$<ref>$DPS$ Normal DPS + $PDPS$ Poison DPS</ref> || $MCDPS$<ref>$MDPS$ Normal DPS + $MPDPS$ Poison DPS</ref> || {{Money|$CE$}} || {{Money|$MCE$}}
+| 3 || 400 || 25 || 4 || 20 || 1.8 || 0.6 || 20 || 17 || 4.5 || 4.5 || 7.5% || Lead || $TED$ || $CDPS$<ref>$DPS$ Normal DPS + $PDPS$ Poison DPS</ref> || $MCDPS$<ref>$MDPS$ Normal DPS + $PDPS$ Poison DPS</ref> || {{Money|$CE$}} || {{Money|$MCE$}}
 |-
-| 4 || 800 || 45 || 5 || 20 || 1.5 || 0.65 || 20 || 18.5 || 4.5 || 5.2 || 12.5% || Lead || $TED$ || $CDPS$<ref>$DPS$ Normal DPS + $PDPS$ Poison DPS</ref> || $MCDPS$<ref>$MDPS$ Normal DPS + $MPDPS$ Poison DPS</ref> || {{Money|$CE$}} || {{Money|$MCE$}}
+| 4 || 800 || 45 || 5 || 20 || 1.5 || 0.65 || 20 || 18.5 || 4.5 || 5.2 || 12.5% || Lead || $TED$ || $CDPS$<ref>$DPS$ Normal DPS + $PDPS$ Poison DPS</ref> || $MCDPS$<ref>$MDPS$ Normal DPS + $PDPS$ Poison DPS</ref> || {{Money|$CE$}} || {{Money|$MCE$}}
 |}
 |-|Nightshade =
 {| class="wikitable stats-table"
