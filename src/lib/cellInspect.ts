@@ -11,7 +11,6 @@ import {
 	parseSchema,
 	resolveBranchSpec,
 	schemaIndexToLevel,
-	seriesIndicesThroughLevel,
 } from "#lib/neowtext/functions/schema.js";
 import { normalizeColumnKey, stripRefs } from "#lib/utils/format.js";
 
@@ -25,13 +24,9 @@ export type CellVar = {
 	slotLabels?: string[];
 	slot?: number;
 	pin?: string;
-	viaTotal?: boolean;
-	used?: boolean[];
 };
 
 export type CellInspection = {
-	source: string;
-	expanded: string | null;
 	vars: CellVar[];
 	inputs: string[];
 };
@@ -104,47 +99,6 @@ function parseOcc(inner: string): {
 	return { token: `$${m[1]}$`, pin, levelVal: `${m[2]}${m[3] ?? ""}` };
 }
 
-export function tokenInCell(raw: string, token: string): boolean {
-	const base = token.replace(/^\$|\$$/g, "").split("@")[0];
-	if (!base) return false;
-	return new RegExp(`\\$${escapeRe(base)}(?:@[^$]*)?\\$`).test(raw);
-}
-
-function cellUsesArrayToken(
-	raw: string,
-	arrayToken: string,
-	tokens: Record<string, string>,
-): boolean {
-	if (tokenInCell(raw, arrayToken)) return true;
-	for (const m of raw.matchAll(VAR_RE)) {
-		const tok = `$${m[1].split("@")[0]}$`;
-		const def = tokens[tok];
-		if (typeof def === "string" && tokenInCell(def, arrayToken)) return true;
-	}
-	return false;
-}
-
-export function arraySlotUse(
-	v: CellVar,
-	tokens: Record<string, string>,
-	rowLevels: number[],
-	columnRaws: string[],
-	branchSuffix = "",
-): boolean[] {
-	const parts = v.parts ?? [];
-	const schema = parseSchema(getFncValue(tokens, "SCHEMA"));
-	const trunk = schema?.[0] || "N";
-	const tableBranch = branchSuffix || trunk;
-	return parts.map((_, i) => {
-		const { level, branch } = schemaIndexToLevel(schema, i);
-		const slotBranch = schema ? branch : tableBranch;
-		if (slotBranch !== tableBranch) return false;
-		const rowIdx = rowLevels.findIndex((lv) => lv === level);
-		if (rowIdx < 0) return false;
-		return cellUsesArrayToken(columnRaws[rowIdx] ?? "", v.token, tokens);
-	});
-}
-
 function followSpecial(
 	token: string,
 	tokens: Record<string, string>,
@@ -181,14 +135,12 @@ function collectVars(
 			let token = occ.token;
 			let slotLevel = levelVal;
 			let pin = allowPin ? occ.pin : undefined;
-			let followed = false;
 			if (typeof tokens[token] !== "string") {
 				const mapped = followSpecial(token, tokens, variantPrefix);
 				if (!mapped) continue;
 				token = mapped;
 				pin = undefined;
 				slotLevel = levelVal;
-				followed = true;
 			} else if (pin && occ.levelVal) {
 				slotLevel = occ.levelVal;
 			}
@@ -202,9 +154,6 @@ function collectVars(
 				variantPrefix,
 			);
 			if (pin) v.pin = pin;
-			if (v.kind === "array" && followed && !tokenInCell(text, token)) {
-				v.viaTotal = true;
-			}
 			vars.push(v);
 			if (v.kind === "formula") visit(v.def, depth + 1, false);
 		}
@@ -240,50 +189,15 @@ export function collectInputs(text: string, headers: string[]): string[] {
 	return [...found.keys()].sort((a, b) => found.get(a)! - found.get(b)!);
 }
 
-export type InspectCtx = {
-	columnRaws?: string[];
-	rowLevels?: number[];
-	branchSuffix?: string;
-};
-
 export function inspectCell(
-	rawValue: string,
+	source: string,
 	tokens: Record<string, string>,
 	headers: string[],
 	levelVal: string,
 	variantPrefix?: string,
-	ctx?: InspectCtx,
-): CellInspection | null {
-	const source = stripRefs(rawValue).trim();
-	if (!/\$[^$]+\$/.test(source) && !/{{#expr:/i.test(source)) return null;
-
-	const expanded = formulaSourceTip(rawValue, tokens);
-	const vars = collectVars(rawValue, tokens, levelVal, variantPrefix);
-	for (const v of vars) {
-		if (v.kind !== "array" || !v.parts) continue;
-		if (v.viaTotal) {
-			v.used = seriesIndicesThroughLevel(
-				v.parts.length,
-				levelVal,
-				tokens,
-				ctx?.branchSuffix || parseLevelBranch(levelVal) || undefined,
-				buildBranchMap(tokens, variantPrefix),
-			);
-		} else if (ctx?.columnRaws && ctx.rowLevels) {
-			v.used = arraySlotUse(
-				v,
-				tokens,
-				ctx.rowLevels,
-				ctx.columnRaws,
-				ctx.branchSuffix,
-			);
-		}
-	}
-
+): CellInspection {
 	return {
-		source,
-		expanded,
-		vars,
-		inputs: collectInputs(expanded ?? source, headers),
+		vars: collectVars(source, tokens, levelVal, variantPrefix),
+		inputs: collectInputs(formulaSourceTip(source, tokens) ?? "", headers),
 	};
 }

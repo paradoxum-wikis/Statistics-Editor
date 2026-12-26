@@ -185,7 +185,7 @@
 	</table>
 </div>
 
-{#if inspected}
+{#if inspected && inspected.rowIdx < cells.length}
 	<CellInspectorModal
 		bind:open={inspectOpen}
 		{config}

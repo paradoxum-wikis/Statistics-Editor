@@ -44,15 +44,6 @@
 	const source = $derived(table.rows[rowIdx][header] ?? "");
 	const level = $derived(cells[table.headers.indexOf("Level")] ?? rowIdx);
 	const text = $derived(cells[table.headers.indexOf(header)] ?? "");
-	const rowLevels = $derived(
-		table.rows.map((row, i) => {
-			const n = Number(row.Level);
-			return Number.isFinite(n) ? n : i;
-		}),
-	);
-	const columnRaws = $derived(
-		table.rows.map((_, i) => cellSource(table.rows, i, header, variables)),
-	);
 	const inspection = $derived(
 		inspectCell(
 			// a copied formula belongs to the row that it comes from
@@ -61,21 +52,14 @@
 			table.headers,
 			`${level}${table.branchSuffix ?? ""}`,
 			config.skin.variantPrefix,
-			{
-				columnRaws,
-				rowLevels,
-				branchSuffix: table.branchSuffix,
-			},
 		),
 	);
 	const arrays = $derived(
-		(inspection?.vars ?? []).filter((v) => v.kind === "array" && v.parts),
+		inspection.vars.filter((v) => v.kind === "array" && v.parts),
 	);
-	const scalars = $derived(
-		(inspection?.vars ?? []).filter((v) => v.kind === "scalar"),
-	);
+	const scalars = $derived(inspection.vars.filter((v) => v.kind === "scalar"));
 	const inputs = $derived(
-		(inspection?.inputs ?? []).filter(
+		inspection.inputs.filter(
 			(h) =>
 				isLiteralCell(
 					cellSource(table.rows, rowIdx, h, variables),
@@ -84,9 +68,7 @@
 		),
 	);
 	const formulas = $derived(
-		(inspection?.vars ?? []).filter(
-			(v) => v.kind === "formula" || v.kind === "ref",
-		),
+		inspection.vars.filter((v) => v.kind === "formula" || v.kind === "ref"),
 	);
 	const refs = $derived([
 		...new Set(splitRefs(text).flatMap(({ key }) => notes.get(key!) ?? [])),
